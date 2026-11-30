@@ -158,3 +158,17 @@ cookbook.161-33-9-182.sslip.io {
 		format console
 	}
 }
+
+# APICookbook's SQL agent (github.com/Bratz/APICookbook, deploy/oci/sql/Caddyfile.sql). Open to the
+# internet; the barrier is the app's own sign-in (named users, lockout after 5 wrong passwords).
+sql.161-33-9-182.sslip.io {
+	redir / /sql/
+	reverse_proxy cookbook-sql-app:7810 {
+		# The answer of a question is a live event stream: pass each event on at once.
+		flush_interval -1
+	}
+	log {
+		output stdout
+		format console
+	}
+}
