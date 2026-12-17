@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { AiMark } from '../../components/ai/AiMark';
 import { useCopilot } from './useCopilot';
 
 /**
@@ -34,13 +34,7 @@ export const CopilotLauncher: React.FC = () => {
         'group',
       ].join(' ')}
     >
-      <span className={[
-        'flex items-center justify-center w-7 h-7 rounded-full',
-        'bg-accent-400/20 group-hover:bg-accent-400/30 transition-colors',
-        isStreaming && 'animate-pulse',
-      ].filter(Boolean).join(' ')}>
-        <Sparkles className="w-4 h-4 text-accent-300" strokeWidth={2.5} />
-      </span>
+      <AiMark iconOnly size="md" className={isStreaming ? 'animate-pulse' : undefined} />
       <span className="text-body-sm font-medium tracking-tight">
         Treasury Copilot
       </span>

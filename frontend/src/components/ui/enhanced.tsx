@@ -257,6 +257,8 @@ interface Step {
   title: string;
   description?: string;
   icon?: React.ReactNode;
+  /** Shown inline after the title, e.g. the AI mark on a step a model does. */
+  badge?: React.ReactNode;
 }
 
 interface StepperProps {
@@ -326,6 +328,7 @@ export const Stepper: React.FC<StepperProps> = ({
                   isActive ? 'text-primary-900 dark:text-neutral-50' : 'text-neutral-600 dark:text-neutral-300'
                 )}>
                   {step.title}
+                  {step.badge && <span className="ml-1 align-middle inline-flex">{step.badge}</span>}
                 </p>
                 {step.description && (
                   <p className="caption mt-0.5">

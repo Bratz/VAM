@@ -22,7 +22,7 @@
  */
 
 import React from 'react';
-import { LayoutDashboard, Building2, ArrowLeftRight, Users, FileText, Wallet, Link2, FolderKanban, CreditCard, Globe, AlertTriangle, GitBranch, GitMerge, Receipt, Handshake, Combine, Send, QrCode, Landmark, CircleDot, Shield, Percent, Upload, TrendingUp, Store, DollarSign, Coins, Sparkles, Droplets, Briefcase, FlaskConical, Scale, ScrollText, Activity } from 'lucide-react';
+import { LayoutDashboard, Building2, ArrowLeftRight, Users, FileText, Wallet, Link2, FolderKanban, CreditCard, Globe, AlertTriangle, GitBranch, GitMerge, Receipt, Handshake, Combine, Send, QrCode, Landmark, CircleDot, Shield, Percent, Upload, TrendingUp, Store, DollarSign, Coins, Wand2, Droplets, Briefcase, FlaskConical, Scale, ScrollText, Activity } from 'lucide-react';
 
 // ----------------------------------------------------------------------------
 // Types
@@ -174,7 +174,7 @@ export const navSections: NavSection[] = [
   {
     title: 'Insights',
     items: [
-      { icon: <Sparkles className="w-5 h-5" />, label: 'Treasury Copilot', href: '__copilot__' },
+      { icon: <Wand2 className="w-5 h-5" />, label: 'Treasury Copilot', href: '__copilot__' },
     ]
   },
   // Specialty Programs — narrower products that don't belong with the daily-flow tools.

@@ -1,9 +1,10 @@
 import React, { Fragment } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
-import { Sparkles, X, MessageSquarePlus } from 'lucide-react';
+import { X, MessageSquarePlus } from 'lucide-react';
 import { useCopilot } from './useCopilot';
 import { MessageList } from './components/MessageList';
 import { Composer } from './components/Composer';
+import { AiMark } from '../../components/ai/AiMark';
 
 /**
  * Right-anchored drawer hosting the full Copilot experience.
@@ -16,7 +17,7 @@ import { Composer } from './components/Composer';
  */
 /** snake_case enum → "Title Case" for the header subtitle. */
 function humaniseIntent(intent: string | null | undefined): string {
-  if (!intent) return 'idle';
+  if (!intent) return 'Ready';
   return intent
     .split('_')
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
@@ -71,15 +72,13 @@ export const CopilotDrawer: React.FC = () => {
                   'dark:from-primary-900 dark:to-primary-950',
                   'text-white',
                 ].join(' ')}>
-                  <div className="shrink-0 w-9 h-9 rounded-lg bg-accent-400/20 flex items-center justify-center">
-                    <Sparkles className="w-4 h-4 text-accent-300" strokeWidth={2.5} />
-                  </div>
+                  <AiMark iconOnly size="md" />
                   <div className="flex-1 min-w-0">
                     <Dialog.Title className="font-display text-body font-semibold tracking-tight">
                       Treasury Copilot
                     </Dialog.Title>
                     <p className="text-caption text-accent-300/80">
-                      Stub prototype · {humaniseIntent(lastIntent)}
+                      {humaniseIntent(lastIntent)}
                     </p>
                   </div>
                   <button

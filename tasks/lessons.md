@@ -604,3 +604,11 @@ I inserted a new private helper (with its javadoc) right under `@Transactional` 
 annotation moved to the helper, where Spring ignores it, and rule creation ran without a transaction (0a4f8ce, caught
 by a review agent). When inserting a method, insert it *above* the annotations of the method that follows, and grep
 the diff for `^\+\s*@` lines whose next declaration changed.
+
+## Product-facing labels: one simple mark beats a precise taxonomy (2026-12-17)
+I shipped the AI mark with three kinds (Simulated / ML / Claude) and a hover naming each model, reasoning that "never
+claim more than is true" needed precise labels. The user wanted one icon saying just "AI", including on the pattern-matched
+Copilot, with no model names. The honesty rule still holds where it does work, in the backend and docs: verdicts record
+`simulated-0`, and the docs say what is simulated. The UI is the product's voice, and the user sets its taxonomy.
+Before building a labelling scheme with more than one value, ask whether the user wants the distinction on screen at
+all.

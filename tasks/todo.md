@@ -1,5 +1,78 @@
 # Active Work / Status Tracker
 
+## Planned: AI/ML features (proposal + decisions D1-D9: tasks/ml-placeholder-models-proposal.md, 2026-12-17)
+Phases in order, reported after each; commit and push only when the user says so. "Simulated" models only ever add
+caution (flag, warn, require a note) and never clear or approve. Every score is tagged with the AI mark and its model
+and version.
+
+### Phase 1: shared parts and the AI mark (done 2026-12-17, uncommitted)
+- [x] 1.1 `ai/ml/ModelVerdict` (record: model, version, score clamped to 0-1, band, reasons, at; `Band.of` cuts at 0.4 and
+      0.7; `simulatedNoise(key)` is SHA-256 of the key mapped to [0,1), stable across runs) and the `ModelPrediction`
+      entity with its repository. Table `model_prediction` is created by ddl-auto and was verified locally. The column is
+      `model_version`, because `BaseEntity` already has a `version` field for row versioning.
+- [x] 1.2 `ai/ml/MlProperties` (`vam.ml.models.<name>.enabled`, default true, and `base-url`, where empty means
+      simulated, reporting version `simulated-0`). No yml entry yet: a model with no entry runs simulated, and the first
+      entry arrives with phase 3.
+- [x] 1.3 `components/ai/AiMark` (+ story): one mark, a white `Wand2` on a magenta-to-amber gradient (a hue the slate/cyan
+      palette uses nowhere else), saying only "AI". It is icon-only or labelled, in sizes sm and md. No model names and
+      no kinds (D10, the user's correction of the first version, which had Simulated, ML and Claude labels). It uses a
+      native `title` and `aria-label`, because the shared Tooltip renders a `<div>` and the mark sits inside headings,
+      paragraphs and buttons.
+- [x] 1.4 Applied:
+      - the Copilot launcher, drawer header and answer avatar. On the user's instruction the "Stub prototype" subtitle and
+        the "lightweight intent router, not a full model" note were removed, and an empty subtitle reads "Ready";
+      - the nav icon, which became `Wand2`;
+      - uc05 route options on Transfers;
+      - file-ingest: the "Analyzed" and "Building Transform" stepper stages, which only the agent service emits, and
+        the issue-timeline agent steps (except a recognised format).
+
+      The Stepper gained an optional `badge`. "New Format" moved from `Wand2` to `FileQuestion`, so the wand only means
+      AI. The other `Sparkles` uses were left alone: they are rules or decoration.
+- Checks: `ModelVerdictTest` 3/3, full backend suite 919/0, tsc and eslint clean. Live on the UAE profile: the mark shows in the Copilot
+  launcher, header, answer and note, on Transfers > Outward > step 3 "Payment route" (ML), and on the file-ingest
+  stepper. No console errors after a reload and no DOM-nesting warnings.
+
+### Phase 2: sanctions screening with World-Check One (D1-D5)
+- [ ] 2.1 Confirm the World-Check One API against LSEG's current docs (auth, screening request, case results,
+      resolution fields) before writing the client. Do not code it from memory.
+- [ ] 2.2 `WorldCheckClient`: request signing, screen a name, read the case results with match strength and
+      resolution; `vam.sanctions.worldcheck.{base-url,api-key,api-secret,group-id}`
+- [ ] 2.3 WireMock stub inside the backend (`vam.sanctions.worldcheck.stub`), with mappings:
+      - a name containing SANCTIONED returns a STRONG match;
+      - a name containing PEP returns a MEDIUM match;
+      - a name containing CLEARED returns a match already resolved FALSE in World-Check;
+      - any other name returns no match.
+- [ ] 2.4 Party screening on create and on a name or country change. `PartyService.runScreening` becomes real.
+      Statuses: CLEAR, POSSIBLE_MATCH, NOT_SCREENED, UNAVAILABLE. The case id and last-checked time are stored.
+- [ ] 2.5 One pre-payment check on all four execution paths: `makePayment`, `makePoboPayment`,
+      `makeIhb6LegPoboPayment` and `PayablesService.executePayment`. The beneficiary is re-screened, reusing a CLEAR
+      result for 24 hours. An unresolved match is rejected with "blocked: sanctions review, resolve in World-Check".
+      Unreachable fails closed.
+- [ ] 2.6 UI: a screening status chip on the party and its "Re-screen" action, the blocked-payment message, and an
+      audit entry for each screen
+
+### Phase 3: payment risk score, Simulated (D6)
+- [ ] 3.1 `PaymentRiskService` in the same pre-payment check. Features: new beneficiary, bank account changed
+      recently, amount compared with the beneficiary's median, round amount, unusual country, payments to them in the
+      last 24 hours, out of hours. Each is a true fact; the score is a weighted sum plus noise from a hash of the
+      record's id. The result is stored in `model_prediction`.
+- [ ] 3.2 MEDIUM shows reasons; HIGH needs an approver note. The request gains `riskNote` and the backend rejects HIGH
+      without one.
+- [ ] 3.3 Risk chip with the AI mark on Payables rows and in the Execute Payment and Transfers screens; a
+      `PAYMENT_RISK` attention item for HIGH payables that are ready to pay
+
+### Phase 4: verification
+- [ ] 4.1 Tests: signing, stub outcomes, the four payment paths blocked on a match, fail-closed, risk bands, HIGH
+      without a note rejected
+- [ ] 4.2 Live check on the UAE profile: party screening outcomes, blocked payment, HIGH needing a note, the AI mark
+      on every AI feature
+- [ ] 4.3 Fix CLAUDE.md's WireMock BaNCS stub claim; the repo has no such stub
+
+### Later (decided, not scheduled)
+- Document extraction with Claude (D7): "Start from an invoice" on Create Payable. Fields get confidence and an IBAN
+  mismatch warning. The backend needs the Anthropic SDK and `ANTHROPIC_API_KEY` passed to the backend on OCI.
+- Invoice AI: predicted paid date. Forecast "Model view" benchmark, excluded from totals. Reconciliation match scorer.
+
 ## Planned: In-House Bank and Intercompany pages (spec: docs/specs/ihb-intercompany-pages.md, decisions D1–D10)
 Phases in order, reported after each; commit and push only when the user says so. Builds on the review fixes 1–4
 (cross-corporate scoping, ledger headline figures, Dubai interest, MNC-UK currency) — land and commit those first.

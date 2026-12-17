@@ -38,7 +38,7 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Upload, FileText, X, AlertTriangle, RefreshCw, ArrowUpFromLine, Send, ScanSearch, Wand2, Hammer, ShieldCheck, Zap, Clock, PackageCheck, Workflow, XCircle, PauseCircle, Loader2, CheckCircle, Download } from 'lucide-react';
+import { Upload, FileText, X, AlertTriangle, RefreshCw, ArrowUpFromLine, Send, ScanSearch, FileQuestion, Hammer, ShieldCheck, Zap, Clock, PackageCheck, Workflow, XCircle, PauseCircle, Loader2, CheckCircle, Download } from 'lucide-react';
 import { Page } from '../components/layout/Page';
 import { PageHeader } from '../components/layout/PageHeader';
 import { ScopeSelector } from '../components/layout/ScopeSelector';
@@ -48,6 +48,7 @@ import { ingestApi, IngestDomain, IngestJobResponse, IngestStage, RowStatus, Sta
 import { formatCurrency, formatDateTime, formatFileSize } from '../utils';
 import { useNavigation } from '../hooks/useNavigation';
 import { StatementIntakeLog } from '../components/statements/Statements';
+import { AiMark } from '../components/ai/AiMark';
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -64,6 +65,10 @@ const STAGE_LABELS: Record<IngestStage, string> = {
   DONE: 'Done',
   BLOCKED: 'Blocked',
 };
+
+/** Stages an AI agent does. ANALYZED appears in this stepper only on the agent path (see
+ * stepsForEvents), where the analysis agent profiles the file. */
+const AI_STAGES = new Set<IngestStage>(['ANALYZED', 'CODING_AGENT_RUNNING']);
 
 const STAGE_DESCRIPTIONS: Record<IngestStage, string> = {
   RECEIVED: 'File received',
@@ -82,7 +87,7 @@ const STAGE_DESCRIPTIONS: Record<IngestStage, string> = {
 const STAGE_ICONS: Record<IngestStage, React.ReactNode> = {
   RECEIVED: <FileText className="w-4 h-4" />,
   ANALYZED: <ScanSearch className="w-4 h-4" />,
-  SIGNATURE_NEW: <Wand2 className="w-4 h-4" />,
+  SIGNATURE_NEW: <FileQuestion className="w-4 h-4" />,
   CODING_AGENT_RUNNING: <Hammer className="w-4 h-4" />,
   TEST_GATE: <ShieldCheck className="w-4 h-4" />,
   SIGNATURE_MATCHED: <Zap className="w-4 h-4" />,
@@ -135,6 +140,8 @@ interface IssueStep {
   subtitle?: string;
   status: IssueStepStatus;
   timestamp?: string;
+  /** Set when an AI agent does this step's work: the step shows the AI mark. */
+  ai?: boolean;
 }
 
 /** Builds the 4-step "Issue Status" timeline for a job that actually filed a ticket (known
@@ -171,6 +178,7 @@ function buildIssueSteps(job: IngestJobResponse, timeline: TimelineEventResponse
     {
       key: 'review',
       title: `${AGENT_NAMES.analysis} is reviewing your file`,
+      ai: true,
       subtitle: analyzed?.detail ?? (filed ? "Reading the file's structure…" : undefined),
       status: analyzed ? 'done' : filed ? activeStatus : 'pending',
       timestamp: analyzed?.occurredAt,
@@ -180,6 +188,8 @@ function buildIssueSteps(job: IngestJobResponse, timeline: TimelineEventResponse
       title: signatureMatched
         ? `${AGENT_NAMES.analysis} recognized this format`
         : `${AGENT_NAMES.coding} builds support for this format`,
+      // A recognised format reuses the transform cached for it; only a new one has an agent write code.
+      ai: !signatureMatched,
       subtitle: testGate?.detail ?? (engineeringActive ? 'Writing and testing a parser for this layout…' : undefined),
       status: engineeringDone ? 'done' : engineeringActive ? activeStatus : 'pending',
       timestamp: (testGate ?? signatureMatched)?.occurredAt,
@@ -259,8 +269,9 @@ const IssueStatusTimeline: React.FC<{ steps: IssueStep[]; elapsedLabel: { text: 
             )}
           </div>
           <div className="pb-5 min-w-0">
-            <p className={`text-body-sm ${step.status === 'pending' ? 'text-neutral-400' : 'font-semibold text-primary-900 dark:text-neutral-50'}`}>
+            <p className={`flex items-center gap-2 text-body-sm ${step.status === 'pending' ? 'text-neutral-400' : 'font-semibold text-primary-900 dark:text-neutral-50'}`}>
               {step.title}
+              {step.ai && <AiMark />}
             </p>
             {step.subtitle && (
               <p className="caption mt-0.5">{step.subtitle}</p>
@@ -795,6 +806,7 @@ const FileIngestUploadPage: React.FC = () => {
                         ? `${job.rows?.failed ?? 0} failed of ${job.rows?.total ?? 0}`
                         : STAGE_DESCRIPTIONS[s],
                     icon: STAGE_ICONS[s],
+                    badge: AI_STAGES.has(s) && <AiMark iconOnly />,
                   }))}
                   currentStep={currentStepIndex}
                 />

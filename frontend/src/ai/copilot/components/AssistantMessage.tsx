@@ -1,10 +1,10 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ActionProposal, ChatMessage, ToolCall } from '../types';
 import { ToolCallRow } from './ToolCallRow';
 import { ActionCard } from './ActionCard';
+import { AiMark } from '../../../components/ai/AiMark';
 
 interface AssistantMessageProps {
   message: ChatMessage;
@@ -21,14 +21,12 @@ function actionFromCall(call: ToolCall): ActionProposal | null {
 
 /**
  * Assistant-side message. Left-aligned, markdown rendered (incl. GFM tables),
- * with a small Sparkles avatar and an expandable list of tool calls below
+ * with the AI mark as its avatar and an expandable list of tool calls below
  * the body so the user can audit which data the answer came from.
  */
 export const AssistantMessage: React.FC<AssistantMessageProps> = ({ message }) => (
   <div className="flex gap-3">
-    <div className="shrink-0 w-7 h-7 mt-0.5 rounded-full bg-gradient-to-br from-primary-700 to-primary-900 dark:from-primary-800 dark:to-primary-950 flex items-center justify-center shadow-sm">
-      <Sparkles className="w-4 h-4 text-accent-300" />
-    </div>
+    <AiMark iconOnly size="md" className="mt-0.5" />
     <div className="flex-1 min-w-0">
       <div
         className={[

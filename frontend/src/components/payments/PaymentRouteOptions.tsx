@@ -22,6 +22,7 @@ import {
   countryFromBic,
 } from '../../services/routingApi';
 import { formatCurrency } from '../../utils';
+import { AiMark } from '../ai/AiMark';
 
 /**
  * The routing step: what uc05 would do with this payment, and which one the corporate picks.
@@ -205,6 +206,7 @@ export const PaymentRouteOptions: React.FC<Props> = ({
           <div>
             <h3 className="body-strong flex items-center gap-2">
               Payment route
+              <AiMark />
               {/* Inline, on a line that already exists: a re-quote must not change this card's
                   height. See the note on the results below. */}
               {loading && quote && <Spinner size="xs" />}
