@@ -110,6 +110,12 @@
         <!-- World-Check One stub (vam.sanctions.world-check.stub). Main scope, not test: until there are LSEG
              credentials the deployed app screens against this, in-process, so local dev needs no Docker.
              The standalone artifact shades Jetty and its other dependencies, so it cannot clash with Tomcat. -->
+        <!-- Claude, for reading supplier invoices (InvoiceExtractionService). -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.19.0</version>
+        </dependency>
         <dependency>
             <groupId>org.wiremock</groupId>
             <artifactId>wiremock-standalone</artifactId>

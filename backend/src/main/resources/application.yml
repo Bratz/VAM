@@ -4,6 +4,12 @@ spring:
     # internal/operational name (logs, metrics, deployment artefacts).
     name: aperture-service
 
+  # Uploads (invoice extraction checks 4 MB itself, so a larger file gets a clear message, not Spring's default 1 MB error).
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
   # Database Configuration
   # All three connection coordinates are env-overridable. Override via:
   #   SPRING_DATASOURCE_URL=jdbc:postgresql://db.internal:5432/vam_db
@@ -161,6 +167,11 @@ vam:
         retention-days: 0
         # Reserved for future LLM swap; stub treats each turn independently.
         message-history-window: 20
+    # "Start from an invoice" on Create Payable (InvoiceExtractionService). Without a key the button says reading
+    # invoices isn't available; the model is recorded in the audit trail, never shown.
+    extraction:
+      api-key: ${ANTHROPIC_API_KEY:}
+      model: ${VAM_AI_EXTRACTION_MODEL:claude-opus-5-5}
   # MCP server (Phase 1: no auth yet — vam.mcp.require-signed-context flips on in
   # Phase 3 once the gateway exists). Exposes the enquiry-only CopilotTool registry
   # over MCP protocol 2026-07-28 (stateless: no initialize handshake, no session).

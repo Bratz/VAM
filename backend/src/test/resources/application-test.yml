@@ -35,3 +35,7 @@ vam:
   sanctions:
     world-check:
       stub: false
+  # Never call Claude from tests, even where ANTHROPIC_API_KEY is set.
+  ai:
+    extraction:
+      api-key: ""

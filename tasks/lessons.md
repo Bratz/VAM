@@ -629,3 +629,9 @@ arbitrary, and a demo audience notices.
 - Rule: with a weighted-sum placeholder, keep weights and cut-offs on one grid, offset the base by half a step, and
   keep the noise inside that half step. Test it: score the same facts a few hundred times and assert one band.
 - Check the distribution over real data (`/payments/risk/payables` over every open payable), not just hand cases.
+
+## Adding a block to application.yml: grep for the parent key first (17 Dec)
+I added `vam.ai.extraction` as a new `ai:` under `vam:`, but `vam.ai` already existed (copilot). SnakeYAML refuses
+duplicate keys, so the backend would not start, and every unit test still passed (Mockito tests never load the yml).
+**Rule:** before adding `x.y:` to a yml, `grep -n "^  y:"` under its parent and merge into the existing block. Check a
+config change by starting the app, or by `python -c "import yaml; yaml.safe_load(open(...))"`, not by unit tests.

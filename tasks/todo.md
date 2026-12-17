@@ -118,9 +118,46 @@ Phase 3 done (17 Dec, uncommitted). Checks:
 
 Phase 4 done (17 Dec): `mvn test` 942/0, tsc + eslint clean, `npm run build` passes.
 
+### Phase 5: document extraction with Claude (D7, built 17 Dec, not committed)
+Upload a supplier invoice (PDF or image) on Create Payable; Claude reads it and the form is pre-filled. Nothing is saved
+until the user submits the form as today. Real Claude from the start, no placeholder.
+- [x] 5.1 Backend `POST /payables/extract` (multipart: file, corporateId). `InvoiceExtractionService` sends the file to
+      Claude as a document/image block and asks for structured output (one record: supplier name, invoice number, issue
+      and due dates, currency, net, tax and gross amounts, IBAN or account number, bank name/BIC; each with a
+      confidence of high/medium/low and the text it was read from). Fields not on the invoice stay blank, never guessed.
+      - Anthropic Java SDK (`anthropic-java`, the version the skill documents) in the backend pom; key from
+        `ANTHROPIC_API_KEY`, model from `vam.ai.extraction.model` (default `claude-opus-5-5`), adaptive thinking.
+        Server-side refusal fallback on (beta `server-side-fallback-2026-07-01`, `fallbacks: default`).
+      - No key configured: the endpoint answers "Reading invoices isn't available here" and the button says so.
+      - Files: PDF, PNG, JPEG, WebP up to 4 MB (`spring.servlet.multipart` limits, today Spring's 1 MB default; Vercel's
+        proxy caps request bodies around 4.5 MB).
+- [x] 5.2 Checks the app does itself, after Claude (a field fails a check: confidence drops to low and says why):
+      IBAN checksum (mod 97); net + tax = gross; due date not before issue date; currency is an ISO code (not
+      "one the corporate can pay in": the form's currency picker already limits that). Supplier matched to this corporate's vendor parties by normalised name (`SanctionsScreening.keyOf`);
+      the account matched to that party's bank accounts. **Guardrail:** invoice IBAN not among the supplier's
+      accounts on file -> red "This invoice asks you to pay an account not on file for <supplier>"; the account is
+      never added or selected automatically.
+- [x] 5.3 Each extraction audited as INVOICE_EXTRACTED (entity DOCUMENT, id from the file's SHA-256; the fields read,
+      the low-confidence ones, the model id; not the document itself). Not `model_prediction`: that table needs a
+      score and band, which a reading doesn't have. The model id is never shown (D10).
+- [x] 5.4 Create Payable: "Start from an invoice" (AI mark) above step 1. Fills vendor, bank account (only a matched
+      one), invoice number, dates, currency, amounts; each filled field shows a confidence dot (green/amber/red) with
+      the evidence as a tooltip; a summary line lists what wasn't found and the guardrail warning.
+- [x] 5.5 OCI: pass `ANTHROPIC_API_KEY` to the backend service in `deploy/oci/docker-compose.yml` (the VM's `.env`
+      already feeds it to file-ingest and defect-fix).
+- [~] 5.6 Tests: service test with the Claude client mocked (mapping, the four checks, supplier and account matching,
+      guardrail, no key); one live call locally with a sample invoice; UI check; full suite.
+
+**Phase 5 results (17 Dec).** `InvoiceExtractionServiceTest` 11/11 (incl. the built Claude request: document block,
+adaptive thinking, typed schema, effort medium, fallback beta); full backend suite 953/0; frontend tsc, eslint, build
+clean. Endpoint without a key (local): `available:false`, reading refused politely, a .docx refused, a 4.4 MB file
+refused. UI with a stood-in response (browser-side only): vendor and its account on file selected, doubtful total left
+out of the form with its reason shown, terms derived from the dates; an invoice IBAN not on file shows the red warning
+and leaves Pay To empty (the primary account is not picked). Form fill keeps only HIGH/MEDIUM values.
+**Not done: a live Claude call** — no credentials on this machine (`ANTHROPIC_API_KEY` unset, `ant` not installed).
+Found on the way: `vam.ai` already existed (copilot), a second `ai:` key stopped the backend starting — merged.
+
 ### Later (decided, not scheduled)
-- Document extraction with Claude (D7): "Start from an invoice" on Create Payable. Fields get confidence and an IBAN
-  mismatch warning. The backend needs the Anthropic SDK and `ANTHROPIC_API_KEY` passed to the backend on OCI.
 - Invoice AI: predicted paid date. Forecast "Model view" benchmark, excluded from totals. Reconciliation match scorer.
 
 ## Planned: In-House Bank and Intercompany pages (spec: docs/specs/ihb-intercompany-pages.md, decisions D1–D10)

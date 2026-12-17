@@ -11,6 +11,8 @@ import { useNavigation } from '../hooks/useNavigation';
 import { useIndicativeFx } from '../hooks/useIndicativeFx';
 import { useMarket } from '../context/useMarket';
 import { formatCurrency } from '../utils';
+import { StartFromInvoice } from '../components/ai/InvoiceExtraction';
+import type { ExtractedField, InvoiceExtraction } from '../services/invoiceExtractionApi';
 
 // ============================================================================
 // TYPES
@@ -463,6 +465,32 @@ const CreatePayablePage: React.FC<CreatePayablePageProps> = ({ payableId }) => {
     }
   };
 
+  // "Start from an invoice": fill what was read clearly. A doubtful value stays out of the form (it is shown, with
+  // the reason, in the panel), and the supplier's bank account is chosen only if it is one already on file.
+  const applyExtraction = async (x: InvoiceExtraction) => {
+    const sure = (f: ExtractedField) => (f.value && f.confidence !== 'LOW' ? f.value : '');
+    const issued = sure(x.invoiceDate);
+    const due = sure(x.dueDate);
+    const net = parseFloat(sure(x.netAmount)) || 0;
+    const tax = parseFloat(sure(x.taxAmount)) || 0;
+    const terms = issued && due ? Math.round((parseLocal(due).getTime() - parseLocal(issued).getTime()) / 86400000) : null;
+    setFormData(prev => ({
+      ...prev,
+      invoiceNumber: sure(x.invoiceNumber) || prev.invoiceNumber,
+      invoiceDate: issued || prev.invoiceDate,
+      paymentTerms: terms != null && terms >= 0 ? String(terms) : prev.paymentTerms,
+      dueDate: due || dueFrom(issued || prev.invoiceDate, prev.paymentTerms) || prev.dueDate,
+      currencyCode: sure(x.currency) || prev.currencyCode,
+      amount: sure(x.grossAmount) || prev.amount,
+      applyVat: net > 0 && tax > 0 ? true : prev.applyVat,
+      vatRate: net > 0 && tax > 0 ? String(round2((100 * tax) / net)) : prev.vatRate,
+    }));
+    if (x.partyId) {
+      await handleVendorSelect({ id: x.partyId, name: x.partyName || x.supplierName.value, partyCode: '', partyType: '' });
+      if (x.partyBankAccountId || x.accountWarning) updateField('partyBankAccountId', x.partyBankAccountId || '');
+    }
+  };
+
   const clearVendor = () => {
     setSelectedVendor(null);
     setFormData(prev => ({ ...prev, vendorId: '', vendorName: '', partyBankAccountId: '' }));
@@ -588,6 +616,8 @@ const CreatePayablePage: React.FC<CreatePayablePageProps> = ({ payableId }) => {
 
       <div className="flex flex-col xl:flex-row gap-6">
         <div className="flex-1 min-w-0 space-y-6">
+          {!isEditMode && <StartFromInvoice corporateId={corporateId} onRead={applyExtraction} />}
+
           {/* Step 1: Vendor */}
           <Card padding="lg">
             <StepTitle n={1} title="Select Vendor" />
