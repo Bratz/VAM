@@ -74,6 +74,8 @@ public interface PayableRepository extends JpaRepository<Payable, UUID> {
     
     List<Payable> findByCorporateIdAndStatus(UUID corporateId, PayableStatus status);
 
+    List<Payable> findByStatusIn(java.util.Collection<PayableStatus> statuses);
+
     List<Payable> findByCorporateIdAndFxStatus(UUID corporateId, String fxStatus);
     
     Page<Payable> findByCorporateIdAndStatusIn(UUID corporateId, List<PayableStatus> statuses, Pageable pageable);

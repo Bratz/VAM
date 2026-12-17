@@ -19,7 +19,7 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "vam.ml")
 public class MlProperties {
 
-    /** The version a simulated model reports; screens show it as "Simulated". */
+    /** The version a simulated model reports; recorded in model_prediction, not shown (decision D10). */
     public static final String SIMULATED_VERSION = "simulated-0";
 
     private Map<String, Model> models = new HashMap<>();

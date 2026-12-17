@@ -1,0 +1,36 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "url": "/screening/v3/cases?screen=SYNC",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.name =~ /.*PEP.*/i)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "caseSystemId": "stub-case-pep",
+      "results": [
+        {
+          "resultId": "stub-r-pep",
+          "referenceId": "e_stub_0002",
+          "matchStrength": "MEDIUM",
+          "matchedTerm": "PEP (stub)",
+          "submittedTerm": "PEP (stub)",
+          "matchedNameType": "PRIMARY",
+          "providerType": "WATCHLIST",
+          "categories": [
+            "PEP"
+          ],
+          "resolution": null
+        }
+      ]
+    }
+  }
+}

@@ -612,3 +612,20 @@ Copilot, with no model names. The honesty rule still holds where it does work, i
 `simulated-0`, and the docs say what is simulated. The UI is the product's voice, and the user sets its taxonomy.
 Before building a labelling scheme with more than one value, ask whether the user wants the distinction on screen at
 all.
+
+## `mvn spring-boot:run` working does not mean the jar works (2026-12-17)
+The embedded World-Check stub ran under `mvn spring-boot:run` and in tests, but the packaged jar that Docker runs
+failed at startup: WireMock's `usingFilesUnderClasspath` opens the jar as a file and cannot parse Spring Boot 3.2's
+`jar:nested:` URLs.
+- Rule: when a change reads classpath resources through a third-party library (not Spring's `Resource`), build the
+  jar and start it with `java -jar` before calling it done. It takes two minutes; a failed deploy costs a cycle.
+- Fix pattern: list and read the resources with `PathMatchingResourcePatternResolver`, and give the library strings.
+
+
+## Simulated scores: noise may move the number, never the band (2026-12-17)
+The first payment-risk weights put "first payment + round amount" at exactly the MEDIUM cut-off, so 22 of 44
+identical payables showed MEDIUM and 22 LOW, decided by hash noise. Identical facts giving different labels reads as
+arbitrary, and a demo audience notices.
+- Rule: with a weighted-sum placeholder, keep weights and cut-offs on one grid, offset the base by half a step, and
+  keep the noise inside that half step. Test it: score the same facts a few hundred times and assert one band.
+- Check the distribution over real data (`/payments/risk/payables` over every open payable), not just hand cases.

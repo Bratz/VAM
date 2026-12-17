@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/screening/v3/cases/stub-case-cleared/results"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": [
+      {
+        "resultId": "stub-r-cleared",
+        "referenceId": "e_stub_0003",
+        "matchStrength": "WEAK",
+        "matchedTerm": "CLEARED NAME (stub)",
+        "submittedTerm": "CLEARED NAME (stub)",
+        "matchedNameType": "PRIMARY",
+        "providerType": "WATCHLIST",
+        "categories": [
+          "Sanctions"
+        ],
+        "resolution": {
+          "statusId": "st-false",
+          "riskId": "risk-low",
+          "reasonId": "reason-no-match",
+          "resolutionRemark": "Reviewed in World-Check: different entity"
+        }
+      }
+    ]
+  }
+}

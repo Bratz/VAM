@@ -492,6 +492,8 @@ public class PayablesService {
                 .beneficiaryAccount(payable.getVendorAccount())
                 .beneficiaryBankSwift(payable.getVendorBankCode())
                 .beneficiaryBankName(payable.getVendorBank())
+                .payableId(payable.getId())
+                .riskNote(request.getRiskNote())
                 .build();
 
             // 6-leg when the account has its in-house links; it falls back to 4-leg itself otherwise
@@ -514,6 +516,8 @@ public class PayablesService {
                 .beneficiaryAccount(payable.getVendorAccount())
                 .beneficiaryBankSwift(payable.getVendorBankCode())
                 .beneficiaryBankName(payable.getVendorBank())
+                .payableId(payable.getId())
+                .riskNote(request.getRiskNote())
                 .build();
 
             debitTxn = transactionService.makePayment(paymentTxnRequest);

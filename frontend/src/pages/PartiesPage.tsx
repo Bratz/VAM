@@ -1287,6 +1287,22 @@ interface IcCreditLimitFormData {
   approvalNotes: string;
 }
 
+type SanctionsStatus = Party['sanctionsStatus'];
+
+const SANCTIONS_LABEL: Record<SanctionsStatus, string> = {
+  CLEAR: 'Clear',
+  FALSE_POSITIVE: 'Clear (resolved in World-Check)',
+  POTENTIAL_MATCH: 'Possible match',
+  CONFIRMED_MATCH: 'Confirmed match',
+};
+
+const SANCTIONS_VARIANT: Record<SanctionsStatus, 'success' | 'warning' | 'error'> = {
+  CLEAR: 'success',
+  FALSE_POSITIVE: 'success',
+  POTENTIAL_MATCH: 'warning',
+  CONFIRMED_MATCH: 'error',
+};
+
 const PartyDetailModal: React.FC<{
   party: Party | null;
   onClose: () => void;
@@ -1477,7 +1493,9 @@ const PartyDetailModal: React.FC<{
     try {
       const res = await partiesApi.runScreening(party.id, { runSanctions: true, runPep: true, runAdverseMedia: true });
       if (res.success) {
-        showToast('Screening completed', 'success');
+        const status = res.data?.sanctionsStatus as SanctionsStatus | undefined;
+        showToast(`World-Check: ${status ? SANCTIONS_LABEL[status] : 'screened'}`,
+          status === 'CLEAR' || status === 'FALSE_POSITIVE' ? 'success' : 'error');
         onPartyUpdated?.();
       }
     } catch (err: any) {
@@ -1869,11 +1887,23 @@ const PartyDetailModal: React.FC<{
                 <h3 className="body-strong font-semibold">Screening</h3>
                 <Card padding="sm" className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="body-sm">Sanctions</span>
-                    <Badge variant={!party.sanctionsStatus ? 'neutral' : party.sanctionsStatus === 'CLEAR' ? 'success' : 'error'} size="sm">
-                      {!party.sanctionsStatus ? 'Not screened' : party.sanctionsStatus === 'CLEAR' ? 'Clear' : party.sanctionsStatus}
+                    <span className="body-sm">
+                      Sanctions
+                      {party.sanctionsLastChecked && (
+                        <span className="block text-caption text-neutral-500">
+                          World-Check, {new Date(party.sanctionsLastChecked).toLocaleString()}
+                        </span>
+                      )}
+                    </span>
+                    <Badge variant={!party.sanctionsStatus ? 'neutral' : SANCTIONS_VARIANT[party.sanctionsStatus]} size="sm">
+                      {!party.sanctionsStatus ? 'Not screened' : SANCTIONS_LABEL[party.sanctionsStatus]}
                     </Badge>
                   </div>
+                  {party.sanctionsStatus === 'POTENTIAL_MATCH' && (
+                    <p className="text-caption text-warning-700 dark:text-warning-200">
+                      Payments to this party are blocked until the match is resolved in World-Check, then re-screened.
+                    </p>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="body-sm">PEP Status</span>
                     <Badge variant={party.pepStatus ? 'warning' : 'success'} size="sm">
@@ -1897,7 +1927,7 @@ const PartyDetailModal: React.FC<{
                   {runningScreening ? (
                     <><Loader2 className="w-4 h-4 animate-spin mr-2" /> Running Screening...</>
                   ) : (
-                    <><RefreshCw className="w-4 h-4 mr-2" /> Run Screening</>
+                    <><RefreshCw className="w-4 h-4 mr-2" /> Re-screen</>
                   )}
                 </Button>
 

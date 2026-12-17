@@ -28,3 +28,10 @@ logging:
     org.hibernate.orm.jdbc.bind: WARN
     org.springframework: WARN
     com.bank.vam.forecast: DEBUG
+
+# Integration tests do not screen against the World-Check stub: no HTTP server
+# in the test context, and payments run as they did before screening existed.
+vam:
+  sanctions:
+    world-check:
+      stub: false

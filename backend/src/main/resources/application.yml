@@ -207,6 +207,29 @@ vam:
     charge-tolerance: 0.05
     arrival-tolerance-minutes: 15
 
+  # ------------------------------------------------------------------------
+  # Sanctions screening: LSEG World-Check One (decisions D1-D5,
+  # tasks/ml-placeholder-models-proposal.md)
+  # ------------------------------------------------------------------------
+  # Every party at onboarding and every payment's beneficiary is screened; a
+  # possible match, a confirmed match, or an unreachable World-Check blocks the
+  # payment. Matches are resolved in World-Check, never in Aperture.
+  #
+  # stub: true answers from an in-process stub of the API (no credentials needed;
+  # names containing SANCTIONED / PEP / CLEARED / WCDOWN pick the outcome, see
+  # WorldCheckStub). To go live: stub false, base-url https://api.risk.lseg.com,
+  # the OAuth service-account id/secret, and the group id. With stub false and no
+  # base-url, screening is off and payments run as they did before.
+  sanctions:
+    world-check:
+      stub: ${VAM_WORLDCHECK_STUB:true}
+      base-url: ${VAM_WORLDCHECK_BASE_URL:}
+      client-id: ${VAM_WORLDCHECK_CLIENT_ID:}
+      client-secret: ${VAM_WORLDCHECK_CLIENT_SECRET:}
+      group-id: ${VAM_WORLDCHECK_GROUP_ID:stub-group}
+      timeout-ms: ${VAM_WORLDCHECK_TIMEOUT_MS:5000}
+      clear-valid-hours: 24
+
 # ============================================================================
 # LOGGING CONFIGURATION - File + Console
 # ============================================================================

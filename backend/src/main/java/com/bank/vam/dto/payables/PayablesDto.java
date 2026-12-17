@@ -736,6 +736,8 @@ public class PayablesDto {
         private String paymentChannel;   // BANK_TRANSFER, SWIFT, LOCAL_CLEARING
         private String paymentMethod;    // WIRE, ACH, RTGS, SEPA
         private String executedBy;
+        /** Why a payment the AI risk check rates HIGH is safe to pay; required for those, ignored otherwise. */
+        private String riskNote;
         private String notes;
         /** FX, when the payable's currency is not its account's (see FxPaymentService). */
         private UUID fxPriceId;

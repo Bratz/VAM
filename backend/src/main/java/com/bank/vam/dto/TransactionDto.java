@@ -408,6 +408,10 @@ public class TransactionDto {
         private UUID fxDealId;
         /** Deals to draw on first, in order, each with the amount it covers in the payment currency. */
         private java.util.List<com.bank.vam.fx.deal.FxPaymentService.Draw> fxDeals;
+        /** The payable this pays, when it is one: the risk score then reads the payable's own figures. */
+        private UUID payableId;
+        /** Why a payment the AI risk check rates HIGH is safe to pay; required for those, ignored otherwise. */
+        private String riskNote;
         private Boolean fxAtMarket;
     }
 
@@ -494,6 +498,8 @@ public class TransactionDto {
         /**
          * Linked payable ID (optional - for payable status update).
          */
+        /** Why a payment the AI risk check rates HIGH is safe to pay; required for those, ignored otherwise. */
+        private String riskNote;
         private UUID payableId;
         
         /**

@@ -22,6 +22,8 @@ import { NettingCyclePickerModal } from '../components/treasury/NettingCyclePick
 import { PaymentFxPanel, PaymentFx } from '../components/payments/PaymentFxPanel';
 import { HedgedMarker, InvoiceHedgeList } from '../components/payments/InvoiceHedges';
 import { useInvoiceHedges } from '../hooks/useInvoiceHedges';
+import { PaymentRiskBadge, PaymentRiskPanel } from '../components/ai/PaymentRisk';
+import { paymentRiskApi, riskCleared, type ModelVerdict } from '../services/paymentRiskApi';
 import toast from 'react-hot-toast';
 import { formatCurrency, formatDate, cn } from '../utils';
 import { useNavigation } from '../hooks/useNavigation';
@@ -366,7 +368,7 @@ interface PayNowConfirmModalProps {
   isOpen: boolean;
   onClose: () => void;
   payable: PayablePhase2 | null;
-  onConfirm: (fx: PaymentFx | null) => Promise<void>;
+  onConfirm: (fx: PaymentFx | null, riskNote: string) => Promise<void>;
   loading?: boolean;
 }
 
@@ -379,13 +381,19 @@ const PayNowConfirmModal: React.FC<PayNowConfirmModalProps> = ({
   // Who pays: the treasury centre on behalf (enrolment) or the payable's own account, and why (spec R4-R6, D7).
   const [route, setRoute] = useState<PaymentRoutePreview | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
+  // The AI payment risk score (D6): HIGH needs a note before it can be released.
+  const [risk, setRisk] = useState<ModelVerdict | null>(null);
+  const [riskNote, setRiskNote] = useState('');
   useEffect(() => {
     setAccount(null);
     setFx(null);
     setRoute(null);
     setRouteError(null);
+    setRisk(null);
+    setRiskNote('');
     if (!isOpen || !payable) return;
     let live = true;
+    paymentRiskApi.score({ payableId: payable.id }).then((v) => { if (live) setRisk(v); }).catch(() => undefined);
     payablesApiPhase2.previewPobo({ payableIds: [payable.id] })
       .then((list) => { if (live) setRoute(Array.isArray(list) ? list[0] ?? null : null); })
       .catch((err: any) => { if (live) setRouteError(err?.response?.data?.message || err?.message || 'Could not tell how this payable is paid'); });
@@ -473,13 +481,16 @@ const PayNowConfirmModal: React.FC<PayNowConfirmModalProps> = ({
           />
         )}
 
+        <PaymentRiskPanel verdict={risk} note={riskNote} onNoteChange={setRiskNote} />
+
         <p className="body-sm">
           This will execute the payment immediately. This action cannot be undone.
         </p>
 
         <div className="flex justify-end gap-3 pt-4 border-t border-edge">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={() => onConfirm(direct ? fx : null)} disabled={loading || !!route?.refusal || (needsFx && !fx)}>
+          <Button variant="primary" onClick={() => onConfirm(direct ? fx : null, riskNote)}
+            disabled={loading || !!route?.refusal || (needsFx && !fx) || !riskCleared(risk, riskNote)}>
             {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Send className="w-4 h-4 mr-2" />}
             Execute Payment
           </Button>
@@ -612,6 +623,16 @@ const EnhancedPayablesPage: React.FC = () => {
   const [totalPages, setTotalPages] = useState(0);
   const [viewPayable, setViewPayable] = useState<PayablePhase2 | null>(null);
   const hedges = useInvoiceHedges(selectedCorporateId, 'PAYABLE', payables);
+  // The AI risk score of the payables still to pay; LOW shows nothing, so only MEDIUM and HIGH mark a row.
+  const [risks, setRisks] = useState<Record<string, ModelVerdict>>({});
+  useEffect(() => {
+    setRisks({});
+    const ids = payables.filter((p) => ['APPROVED', 'SCHEDULED', 'PARTIAL', 'POBO_APPROVED'].includes(p.status)).map((p) => p.id);
+    if (!ids.length) return;
+    let live = true;
+    paymentRiskApi.payables(ids).then((r) => { if (live) setRisks(r); }).catch(() => undefined); // the chip is extra
+    return () => { live = false; };
+  }, [payables]);
 
   // Netting Cycle Picker Modal state
   const [showNettingPicker, setShowNettingPicker] = useState(false);
@@ -866,12 +887,12 @@ const EnhancedPayablesPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one shot per payableId, enforced by the deepLinkHandled ref.
   }, [params?.payableId]);
 
-  const handleConfirmPayNow = async (fx: PaymentFx | null) => {
+  const handleConfirmPayNow = async (fx: PaymentFx | null, riskNote: string) => {
     if (!payNowTarget) return;
     setPayNowLoading(true);
     try {
       const currentUser = 'current-user'; // TODO: Get from auth context
-      await payablesApiPhase2.executePayment(payNowTarget.id, currentUser, undefined, undefined, fx);
+      await payablesApiPhase2.executePayment(payNowTarget.id, currentUser, undefined, undefined, fx, riskNote);
 
       // Refresh data after payment
       await loadPayables();
@@ -1101,7 +1122,10 @@ const EnhancedPayablesPage: React.FC = () => {
               key: 'status',
               header: 'Status', minWidth: 150,
               render: (_, payable) => (
-                getStatusBadge(payable.status)
+                <div className="flex flex-col items-start gap-1">
+                  {getStatusBadge(payable.status)}
+                  <PaymentRiskBadge verdict={risks[payable.id]} />
+                </div>
               ),
             },
             {

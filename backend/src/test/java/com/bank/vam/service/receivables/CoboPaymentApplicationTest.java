@@ -74,7 +74,9 @@ class CoboPaymentApplicationTest {
         mock(com.bank.vam.service.treasury.BalanceAggregationServiceEnhanced.class),
         new com.fasterxml.jackson.databind.ObjectMapper(),
         new com.bank.vam.service.treasury.IhbMirrorService(vaRepo, txnRepo),
-        fx, mock(com.bank.vam.service.treasury.IhbUnifiedService.class));
+        fx, mock(com.bank.vam.service.treasury.IhbUnifiedService.class),
+        mock(com.bank.vam.sanctions.SanctionsScreeningService.class),
+        mock(com.bank.vam.ai.ml.PaymentRiskService.class));
 
     private final ReconciliationService reconciliation = new ReconciliationService(receivables, payments, unmatched,
         vibans, null, null, vaRepo, txnRepo, mock(ProgramRepository.class), transactionService);

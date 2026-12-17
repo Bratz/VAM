@@ -159,6 +159,9 @@ public class Iso20022PaymentDto {
         // Dates
         private LocalDate requestedExecutionDate;
 
+        /** Why a payment the AI risk check rates HIGH is safe to pay; required for those (PaymentRiskService). */
+        private String riskNote;
+
         // POBO indicator - maps to Transaction.isPobo
         @Builder.Default
         private boolean isPobo = false;

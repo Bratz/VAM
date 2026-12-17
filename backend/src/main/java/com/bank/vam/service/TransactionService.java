@@ -185,6 +185,10 @@ public class TransactionService {
     private final IhbMirrorService ihbMirrors;
     private final FxPaymentService fxPayments;
     private final com.bank.vam.service.treasury.IhbUnifiedService ihb;
+    /** World-Check screening of every outgoing payment's beneficiary, before any money moves (D2, D3). */
+    private final com.bank.vam.sanctions.SanctionsScreeningService sanctions;
+    /** The AI payment risk score: HIGH needs a note from whoever releases the payment (D6). */
+    private final com.bank.vam.ai.ml.PaymentRiskService paymentRisk;
 
     // ========================================================================
     // CHARGE CODES (loaded from ChargeConfiguration - no hardcoded values)
@@ -819,8 +823,15 @@ public class TransactionService {
         log.info("Processing outbound payment: VA={}, Amount={}, Beneficiary={}", 
                 request.getFromVaId(), request.getAmount(), request.getBeneficiaryName());
 
+        sanctions.checkBeforePayment(request.getBeneficiaryName());
+
         VirtualAccount fromVa = virtualAccountRepository.findById(request.getFromVaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Source VA not found"));
+
+        paymentRisk.checkBeforePayment(paymentRisk.intent(fromVa.getCorporateId(), request.getBeneficiaryName(),
+                request.getBeneficiaryAccount(), request.getBeneficiaryCountry(), request.getAmount(),
+                request.getCurrency() != null ? request.getCurrency() : fromVa.getCurrencyCode(), request.getPayableId()),
+                request.getRiskNote());
 
         validateVaActive(fromVa, "payment from");
 
@@ -1022,9 +1033,14 @@ public class TransactionService {
         log.info("Processing POBO payment: OwnerVA={}, PayerVA={}, Amount={}", 
                 request.getOwnerVaId(), request.getPayerVaId(), request.getAmount());
 
+        sanctions.checkBeforePayment(request.getBeneficiaryName());
+
         // Owner VA (subsidiary that owns the payable)
         VirtualAccount ownerVa = virtualAccountRepository.findById(request.getOwnerVaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Owner VA not found"));
+        paymentRisk.checkBeforePayment(paymentRisk.intent(ownerVa.getCorporateId(), request.getBeneficiaryName(),
+                request.getBeneficiaryAccount(), request.getBeneficiaryCountry(), request.getAmount(),
+                ownerVa.getCurrencyCode(), request.getPayableId()), request.getRiskNote());
 
         // Payer VA (Treasury Center that will make the actual payment)
         VirtualAccount payerVa = virtualAccountRepository.findById(request.getPayerVaId())
@@ -1261,9 +1277,14 @@ public class TransactionService {
         log.info("Processing IHB 6-leg POBO payment: OwnerVA={}, PayerVA={}, Amount={}",
             request.getOwnerVaId(), request.getPayerVaId(), request.getAmount());
 
+        sanctions.checkBeforePayment(request.getBeneficiaryName());
+
         // Owner VA (IHB Current Account - subsidiary's position at Treasury)
         VirtualAccount ownerVa = virtualAccountRepository.findById(request.getOwnerVaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Owner VA (IHB Current Account) not found"));
+        paymentRisk.checkBeforePayment(paymentRisk.intent(ownerVa.getCorporateId(), request.getBeneficiaryName(),
+                request.getBeneficiaryAccount(), request.getBeneficiaryCountry(), request.getAmount(),
+                ownerVa.getCurrencyCode(), request.getPayableId()), request.getRiskNote());
 
         // One limit (spec D7): the subsidiary's IHB credit headroom, checked before any money moves.
         if (ownerVa.isIhbParticipant()) {

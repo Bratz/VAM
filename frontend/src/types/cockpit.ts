@@ -33,7 +33,9 @@ export type AttentionCategory =
   // V2 categories — the schema accepts them now so consumers don't need a
   // conditional check; producers return `[]` until the backing data lands.
   | 'fx_exposure'
-  | 'concentration_risk';
+  | 'concentration_risk'
+  // A payable ready to pay that the AI risk check rates HIGH: paying it needs a note (D6).
+  | 'payment_risk';
 
 /**
  * Time pressure is data, not chrome. Every attention item carries one. The

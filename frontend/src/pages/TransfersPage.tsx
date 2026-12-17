@@ -43,6 +43,8 @@ import {
 } from '../services/api';
 
 import toast from 'react-hot-toast';
+import { PaymentRiskPanel } from '../components/ai/PaymentRisk';
+import { paymentRiskApi, riskCleared, needsRiskNote, type ModelVerdict } from '../services/paymentRiskApi';
 
 // Helper to check if account is a transaction VA (only these can send/receive transfers)
 const isTransactionVa = (account: VirtualAccount): boolean => {
@@ -836,6 +838,10 @@ export default function TransfersPage() {
   // payment goes out unrouted, which is every payment before this existed and every one in a
   // currency uc05 cannot quote.
   const [routeSelection, setRouteSelection] = useState<{ id: string; channel: string } | null>(null);
+  // The AI payment risk score of the outward payment (D6): HIGH needs a note before it can be submitted.
+  const [risk, setRisk] = useState<ModelVerdict | null>(null);
+  const [riskNote, setRiskNote] = useState('');
+  const [riskNoteRequired, setRiskNoteRequired] = useState(false);
   /** How a payment in another currency than its account is converted; null until a rate or deal is chosen. */
   const [paymentFx, setPaymentFx] = useState<PaymentFx | null>(null);
   const { currentCorporateId } = useUser();
@@ -1144,8 +1150,27 @@ export default function TransfersPage() {
     setRefreshing(false);
   };
 
+  // Scores the outward payment once its amount is in (step 3), debounced while the amount is typed.
+  useEffect(() => {
+    setRisk(null);
+    setRiskNoteRequired(false);
+    const amount = parseFloat(formData.amount);
+    if (transferType !== 'outward' || step !== 3 || !formData.fromVaId || !formData.creditorName || !(amount > 0)) return;
+    let live = true;
+    const t = setTimeout(() => {
+      paymentRiskApi.score({
+        fromVaId: formData.fromVaId, beneficiaryName: formData.creditorName,
+        beneficiaryAccount: formData.creditorAccount, amount, currency: formData.currency,
+      }).then((v) => { if (live) setRisk(v); }).catch(() => undefined); // the backend checks again on submit
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  }, [transferType, step, formData.fromVaId, formData.creditorName, formData.creditorAccount, formData.amount, formData.currency]);
+
   const resetForm = () => {
     setRouteSelection(null);
+    setRisk(null);
+    setRiskNote('');
+    setRiskNoteRequired(false);
     setFormData({
       fromVaId: '',
       toVaId: '',
@@ -1318,6 +1343,7 @@ export default function TransfersPage() {
         behalfOfVaId: formData.isPobo ? formData.behalfOfVaId : undefined,
         endToEndId: `E2E-${Date.now()}`,
         routeSelectionId: routeSelection?.id,
+        riskNote: riskNote.trim() || undefined,
         ...(paymentFx ?? {}),
       };
 
@@ -1334,10 +1360,14 @@ export default function TransfersPage() {
         resetForm();
         loadInitialData();
       } else {
+        if (needsRiskNote(data.errorMessage)) setRiskNoteRequired(true);
         toast.error(data.errorMessage || 'Payment failed');
       }
     } catch (error: any) {
-      toast.error(error.message || 'Payment failed');
+      // A refused payment is a 400 carrying the reason (sanctions block, risk note, funds): show the reason.
+      const message: string | undefined = error?.response?.data?.message;
+      if (needsRiskNote(message)) setRiskNoteRequired(true);
+      toast.error(message || error.message || 'Payment failed');
     } finally {
       setSubmitting(false);
     }
@@ -2270,6 +2300,9 @@ export default function TransfersPage() {
                   }}
                   onCleared={() => setRouteSelection(null)}
                 />
+                <div className="mt-4">
+                  <PaymentRiskPanel verdict={risk} note={riskNote} onNoteChange={setRiskNote} noteRequired={riskNoteRequired} />
+                </div>
               </div>
             )}
 
@@ -2307,7 +2340,7 @@ export default function TransfersPage() {
                 transferType === 'inward' ? !!formData.amount && parseFloat(formData.amount) > 0 :
                 transferType === 'bulk' ? bulkItems.length > 0 :
                 !!formData.amount && parseFloat(formData.amount) > 0
-              )}
+              ) && (transferType !== 'outward' || riskCleared(risk, riskNote, riskNoteRequired))}
               submitting={submitting}
               onSubmit={handleSubmit}
               paymentFx={paymentFx}

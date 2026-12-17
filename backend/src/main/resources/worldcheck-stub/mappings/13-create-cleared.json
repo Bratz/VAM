@@ -1,0 +1,41 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "url": "/screening/v3/cases?screen=SYNC",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.name =~ /.*CLEARED.*/i)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "caseSystemId": "stub-case-cleared",
+      "results": [
+        {
+          "resultId": "stub-r-cleared",
+          "referenceId": "e_stub_0003",
+          "matchStrength": "WEAK",
+          "matchedTerm": "CLEARED NAME (stub)",
+          "submittedTerm": "CLEARED NAME (stub)",
+          "matchedNameType": "PRIMARY",
+          "providerType": "WATCHLIST",
+          "categories": [
+            "Sanctions"
+          ],
+          "resolution": {
+            "statusId": "st-false",
+            "riskId": "risk-low",
+            "reasonId": "reason-no-match",
+            "resolutionRemark": "Reviewed in World-Check: different entity"
+          }
+        }
+      ]
+    }
+  }
+}

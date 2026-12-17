@@ -44,6 +44,7 @@ public class PartyService {
     private final PartyRepository partyRepository;
     private final PartyBankAccountRepository bankAccountRepository;
     private final PartyDocumentRepository documentRepository;
+    private final com.bank.vam.sanctions.SanctionsScreeningService sanctions;
 
 // Thread-safe counter for party code generation (initialized with current time for uniqueness across restarts)
     private static final AtomicLong PARTY_CODE_COUNTER = new AtomicLong(System.currentTimeMillis() % 100000);
@@ -191,6 +192,7 @@ public class PartyService {
                     .build();
                 
                 party = partyRepository.save(party);
+                screenParty(party);   // decision D2: every new party is screened at onboarding
                 log.info("Created party: {} - {} for owning entity: {}", 
                     party.getPartyCode(), party.getLegalName(), party.getOwningEntityCode());
                 
@@ -213,6 +215,7 @@ public class PartyService {
     public PartyResponse updateParty(UUID partyId, UpdatePartyRequest request) {
         Party party = partyRepository.findById(partyId)
             .orElseThrow(() -> new RuntimeException("Party not found: " + partyId));
+        String countryBefore = party.getCountry();
         
         if (request.getDisplayName() != null) party.setDisplayName(request.getDisplayName());
         if (request.getTradeName() != null) party.setTradeName(request.getTradeName());
@@ -237,6 +240,8 @@ public class PartyService {
         if (request.getOwningEntityId() != null) party.setOwningEntityId(request.getOwningEntityId());
         if (request.getOwningEntityCode() != null) party.setOwningEntityCode(request.getOwningEntityCode());
         
+        // Decision D2: re-screen when the name or country changes. The legal name cannot be edited here, the country can.
+        if (!Objects.equals(countryBefore, party.getCountry())) screenParty(party);
         party = partyRepository.save(party);
         log.info("Updated party: {}", party.getPartyCode());
         
@@ -833,8 +838,42 @@ return parties.stream()
         Party party = partyRepository.findById(partyId)
             .orElseThrow(() -> new RuntimeException("Party not found: " + partyId));
         
-        throw new BusinessException("Not available: sanctions screening — no screening provider is connected, so "
-            + party.getLegalName() + " cannot be marked clear");
+        if (!sanctions.configured()) {
+            throw new BusinessException("Not available: sanctions screening — World-Check is not configured, so "
+                + party.getLegalName() + " cannot be marked clear");
+        }
+        com.bank.vam.sanctions.SanctionsScreening s = screenParty(party);
+        partyRepository.save(party);
+        if (s.getOutcome() == com.bank.vam.sanctions.SanctionsScreening.Outcome.UNAVAILABLE) {
+            throw new BusinessException("World-Check could not be reached, so " + party.getLegalName()
+                + " was not re-screened. Try again shortly.");
+        }
+        return ScreeningResponse.builder()
+            .sanctionsStatus(party.getSanctionsStatus().name())
+            .screenedAt(s.getCheckedAt())
+            .hits(sanctions.matchesOf(s).stream().map(m -> ScreeningHitResponse.builder()
+                .source("World-Check One" + (s.getCaseSystemId() != null ? " · case " + s.getCaseSystemId() : ""))
+                .matchType(m.matchStrength())
+                .matchedName(m.matchedTerm())
+                .details(m.categories() == null ? null : String.join(", ", m.categories()))
+                .build()).toList())
+            .build();
+    }
+
+    /**
+     * Screens the party's legal name against World-Check (always fresh) and sets its sanctions status in the
+     * caller's transaction. An unreachable World-Check leaves the status as it was; the attempt is still recorded.
+     */
+    private com.bank.vam.sanctions.SanctionsScreening screenParty(Party party) {
+        com.bank.vam.sanctions.SanctionsScreening s = sanctions.screen(party.getLegalName(),
+            party.getPartyType() == PartyType.INDIVIDUAL ? "INDIVIDUAL" : "ORGANISATION", true);
+        if (s == null) return null;
+        Party.SanctionsStatus status = com.bank.vam.sanctions.SanctionsScreeningService.partyStatus(s.getOutcome());
+        if (status != null) {
+            party.setSanctionsStatus(status);
+            party.setSanctionsLastChecked(s.getCheckedAt());
+        }
+        return s;
     }
 
     @Transactional(readOnly = true)
@@ -970,6 +1009,7 @@ return parties.stream()
             .riskRating(party.getRiskRating().name())
             .riskScore(party.getRiskScore())
             .sanctionsStatus(party.getSanctionsStatus() != null ? party.getSanctionsStatus().name() : null)
+            .sanctionsLastChecked(party.getSanctionsLastChecked())
             .pepStatus(party.getPepStatus())
             .adverseMediaStatus(party.getAdverseMediaStatus())
             .status(party.getStatus().name())

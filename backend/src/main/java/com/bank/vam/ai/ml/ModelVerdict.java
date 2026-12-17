@@ -14,8 +14,8 @@ import java.util.List;
  * <p>A model only ever adds caution: a band can flag, warn or ask for a note, never clear or approve. A LOW band means
  * "nothing to add", not "safe".
  *
- * <p>{@code version} is {@link MlProperties#SIMULATED_VERSION} while a model runs on its simulated logic; the screens
- * label such a verdict "Simulated" (the convention from the 2026-11-10 no-fake-data decision).
+ * <p>{@code version} is {@link MlProperties#SIMULATED_VERSION} while a model runs on its simulated logic. It is
+ * recorded, not shown: screens mark every model answer with the one AI mark (decision D10).
  *
  * @param reasons true facts about the subject, largest contribution first — even a simulated score shows only real
  *                reasons; the noise is in the number, never in the explanation

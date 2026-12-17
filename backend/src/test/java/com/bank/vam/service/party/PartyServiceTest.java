@@ -27,7 +27,8 @@ class PartyServiceTest {
     private final PartyRepository partyRepository = mock(PartyRepository.class);
     private final PartyBankAccountRepository bankAccountRepository = mock(PartyBankAccountRepository.class);
     private final PartyDocumentRepository documentRepository = mock(PartyDocumentRepository.class);
-    private final PartyService service = new PartyService(partyRepository, bankAccountRepository, documentRepository);
+    private final PartyService service = new PartyService(partyRepository, bankAccountRepository, documentRepository,
+        org.mockito.Mockito.mock(com.bank.vam.sanctions.SanctionsScreeningService.class));
 
     private static final UUID CORPORATE_ID = UUID.randomUUID();
 

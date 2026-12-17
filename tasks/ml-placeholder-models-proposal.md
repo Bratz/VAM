@@ -26,9 +26,13 @@ Defaults I chose myself, which the user can overrule:
 - **No ongoing-screening poll yet.** The re-screen before each payment already picks up a
   resolution made in World-Check. Add the poll when a party's status has to update without a
   payment.
-- **The WireMock stub runs inside the backend**, behind `vam.sanctions.worldcheck.stub: true`. Local
-  development runs without Docker, and the repo has no WireMock container, despite CLAUDE.md
-  describing one for BaNCS. The stub uses the same mapping files a standalone WireMock would use.
+- **The WireMock stub runs inside the backend**, behind `vam.sanctions.world-check.stub: true` (on by
+  default). Local development runs without Docker, and the repo has no WireMock container, despite
+  CLAUDE.md describing one for BaNCS. The stub uses the same mapping files a standalone WireMock would use.
+- **World-Check contract (17 Dec):** the field-level schema is behind LSEG's sign-in, so the user chose
+  to build to the best-known shapes: API v3 with OAuth 2.0. The facts from the public quick start are
+  treated as verified; every other name is marked UNVERIFIED in `WorldCheckClient` and the stub
+  mappings, to check before going live.
 
 ## Why
 

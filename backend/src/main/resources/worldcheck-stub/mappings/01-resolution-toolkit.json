@@ -1,0 +1,39 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/screening/v3/groups/[^/]*/resolutionToolkits/WATCHLIST"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "providerType": "WATCHLIST",
+      "resolutionFields": {
+        "statuses": [
+          {
+            "id": "st-positive",
+            "label": "POSITIVE",
+            "type": "POSITIVE"
+          },
+          {
+            "id": "st-possible",
+            "label": "POSSIBLE",
+            "type": "POSSIBLE"
+          },
+          {
+            "id": "st-false",
+            "label": "FALSE",
+            "type": "FALSE"
+          },
+          {
+            "id": "st-unspecified",
+            "label": "UNSPECIFIED",
+            "type": "UNSPECIFIED"
+          }
+        ]
+      }
+    }
+  }
+}

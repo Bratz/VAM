@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "/auth/oauth2/v1/token"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "access_token": "stub-access-token",
+      "token_type": "Bearer",
+      "expires_in": 7200
+    }
+  }
+}

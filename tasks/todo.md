@@ -33,40 +33,90 @@ and version.
   stepper. No console errors after a reload and no DOM-nesting warnings.
 
 ### Phase 2: sanctions screening with World-Check One (D1-D5)
-- [ ] 2.1 Confirm the World-Check One API against LSEG's current docs (auth, screening request, case results,
-      resolution fields) before writing the client. Do not code it from memory.
-- [ ] 2.2 `WorldCheckClient`: request signing, screen a name, read the case results with match strength and
-      resolution; `vam.sanctions.worldcheck.{base-url,api-key,api-secret,group-id}`
-- [ ] 2.3 WireMock stub inside the backend (`vam.sanctions.worldcheck.stub`), with mappings:
-      - a name containing SANCTIONED returns a STRONG match;
-      - a name containing PEP returns a MEDIUM match;
-      - a name containing CLEARED returns a match already resolved FALSE in World-Check;
-      - any other name returns no match.
-- [ ] 2.4 Party screening on create and on a name or country change. `PartyService.runScreening` becomes real.
-      Statuses: CLEAR, POSSIBLE_MATCH, NOT_SCREENED, UNAVAILABLE. The case id and last-checked time are stored.
-- [ ] 2.5 One pre-payment check on all four execution paths: `makePayment`, `makePoboPayment`,
-      `makeIhb6LegPoboPayment` and `PayablesService.executePayment`. The beneficiary is re-screened, reusing a CLEAR
-      result for 24 hours. An unresolved match is rejected with "blocked: sanctions review, resolve in World-Check".
-      Unreachable fails closed.
-- [ ] 2.6 UI: a screening status chip on the party and its "Re-screen" action, the blocked-payment message, and an
-      audit entry for each screen
+- [x] 2.1 Contract: LSEG's field-level schema is behind a sign-in. The user chose "build to best-known shapes": v3 with
+      OAuth 2.0, the public quick-start facts as verified, every other name marked UNVERIFIED in `WorldCheckClient` and
+      in the stub's mappings. Check those against the v3 schema reference before going live.
+- [x] 2.2 `WorldCheckClient` (com.bank.vam.sanctions): OAuth token (cached until a minute before expiry), create and
+      screen a case (`POST /screening/v3/cases?screen=SYNC`), re-screen an existing case, map resolution status ids
+      through the group's resolution toolkit. `vam.sanctions.world-check.{stub,base-url,client-id,client-secret,
+      group-id,timeout-ms,clear-valid-hours}`.
+- [x] 2.3 In-process WireMock stub (`stub: true`, the default): SANCTIONED gives a STRONG unresolved match, PEP a MEDIUM
+      one, CLEARED a match resolved FALSE, WCDOWN a 503, anything else no match.
+- [x] 2.4 Parties are screened on create, on a country change (the legal name cannot be edited) and on Re-screen.
+      Party statuses stay the existing four (the column's CHECK constraint); "not screened" is null and "unavailable"
+      leaves the status unchanged. The case id, matches and time are kept per name in `sanctions_screening`.
+- [x] 2.5 `SanctionsScreeningService.checkBeforePayment` at the top of `makePayment`, `makePoboPayment` and
+      `makeIhb6LegPoboPayment` (which is every path: `PayablesService.executePayment` and ISO 20022 outward payments go
+      through them). A CLEAR or FALSE_POSITIVE result is reused for 24 hours; anything else is screened again on the
+      same case. Possible or confirmed match, no beneficiary name, or World-Check unreachable: rejected.
+- [x] 2.6 Party Compliance tab: sanctions status with the World-Check time, a blocked-payments note on a possible
+      match, "Re-screen" with the outcome as a toast. Blocked payments show the backend message. Each screen writes a
+      SANCTIONS_SCREENED audit entry, in its own transaction so a blocked payment's rollback keeps it.
+
+Phase 2 done (17 Dec, uncommitted). Checks:
+- `mvn test` 931/0 (919 + 5 in WorldCheckStubTest, real client over HTTP against the stub, + 7 in
+  SanctionsScreeningServiceTest); tsc and eslint clean.
+- Live, UAE profile: five parties created (plain, SANCTIONED, PEP, CLEARED, WCDOWN) came out CLEAR, POTENTIAL_MATCH,
+  POTENTIAL_MATCH, FALSE_POSITIVE and not screened. Payments to them: blocked, blocked, passed, blocked as
+  unavailable, passed (stopping at the missing test account, so nothing moved); a blank name was blocked. The rows and
+  audit entries of blocked payments survived the rollback. The party card and Re-screen toast were checked in the
+  browser. Test rows removed afterwards.
+- The packaged jar (what Docker runs) at first failed to start: WireMock cannot read classpath files through Spring
+  Boot 3.2's `nested:` jar URLs. Mappings are now loaded through Spring's resource resolver; the rebuilt jar started
+  with 12 mappings and blocked a SANCTIONED name.
+- `mvn test` on this AVD needs the AF_UNIX loopback under target/ (surefire argLine in the pom); other OSes ignore it.
 
 ### Phase 3: payment risk score, Simulated (D6)
-- [ ] 3.1 `PaymentRiskService` in the same pre-payment check. Features: new beneficiary, bank account changed
-      recently, amount compared with the beneficiary's median, round amount, unusual country, payments to them in the
-      last 24 hours, out of hours. Each is a true fact; the score is a weighted sum plus noise from a hash of the
-      record's id. The result is stored in `model_prediction`.
-- [ ] 3.2 MEDIUM shows reasons; HIGH needs an approver note. The request gains `riskNote` and the backend rejects HIGH
-      without one.
-- [ ] 3.3 Risk chip with the AI mark on Payables rows and in the Execute Payment and Transfers screens; a
-      `PAYMENT_RISK` attention item for HIGH payables that are ready to pay
+- [x] 3.1 `PaymentRiskService` (com.bank.vam.ai.ml), called beside the sanctions check in `makePayment`,
+      `makePoboPayment` and `makeIhb6LegPoboPayment`. Factors, each a true fact from this corporate's records
+      (`PaymentRiskQueries`: completed DEBIT/POBO_DEBIT movements grouped by correlation id, so a three-leg POBO counts
+      once): first payment to the name; known name, never this account; supplier bank account added or changed in 30
+      days (payables); 3x or more the median of 3+ same-currency payments; a round amount of 10,000 or more; a country
+      none of the corporate's entities or counterparties are in; 2+ payments to them in 24 hours; released outside
+      07:00-19:00 or on the market's weekend (market-profile time zone). A payable is scored on its own figures
+      (`payableId` on the request), so its row, its Pay Now modal and its execution agree. Each released payment is
+      stored in `model_prediction` (RELEASED or RELEASED_WITH_NOTE).
+- [x] 3.2 Weights are multiples of 0.05, like the cut-offs; the base is half a step off and the noise (+-0.02) stays
+      inside it, so noise moves the number, never the band. First payment + round amount = LOW (most new payables);
+      a known supplier on a new account = MEDIUM; plus a spike, or a recently changed account = HIGH. HIGH without
+      `riskNote` is refused before money moves ("Payment needs a note: ..."); with one it goes ahead and the note is
+      audited (PAYMENT_RISK_NOTE). `riskNote` on PaymentRequest, PoboPaymentRequest, PaymentExecutionRequest and the
+      ISO 20022 OutwardPaymentRequest.
+- [x] 3.3 `PaymentRiskPanel` (AI mark, band, reasons, note box for HIGH) in Payables' Pay Now modal and Transfers
+      outward step 3; Execute / Submit stay disabled until a HIGH payment has a note. `PaymentRiskBadge` on Payables
+      rows still to pay (LOW shows nothing). Dashboard action queue: `payment_risk` items from
+      `GET /payments/risk/attention` (HIGH payables ready to pay), with the AI mark.
+
+Phase 3 done (17 Dec, uncommitted). Checks:
+- `mvn test` 940/0 (+9 in PaymentRiskServiceTest, including 600 scores proving the band never flips on noise); tsc
+  and eslint clean.
+- Live, UAE profile: a usual payment to My FULL PARTY scored LOW with no reasons; the same name on a new account for
+  25,000 scored HIGH ("Paid 23 times before, never to this account; 113.12x the usual AED 221.00; Round amount"); a
+  first payment to a BR beneficiary MEDIUM. `/transactions/payment` refused the HIGH one without a note and, with a
+  note, passed the risk check and stopped at funds (no movement written). The 46 local payables ready to pay: all
+  LOW (first payment + round amount). Transfers showed the panel, kept Submit disabled until a note was typed, and
+  sent it.
+- Found and fixed on the way: Transfers showed "Request failed with status code 400" for every refused outward
+  payment (sanctions blocks included), because the 400's message was never read. It now shows the backend reason.
+- Not covered: bulk/file ISO payments and treasury's accept of a negotiated quote (PoboEnrolmentsPanel) have no note
+  box, so a HIGH one is refused there with the message; pay it from Payables or Transfers with a note. The Pay Now
+  modal was checked through its endpoint, not clicked (row actions are unlabeled icons).
 
 ### Phase 4: verification
-- [ ] 4.1 Tests: signing, stub outcomes, the four payment paths blocked on a match, fail-closed, risk bands, HIGH
-      without a note rejected
-- [ ] 4.2 Live check on the UAE profile: party screening outcomes, blocked payment, HIGH needing a note, the AI mark
-      on every AI feature
-- [ ] 4.3 Fix CLAUDE.md's WireMock BaNCS stub claim; the repo has no such stub
+- [x] 4.1 Tests: WorldCheckStubTest (OAuth token, real client over HTTP, every stub outcome), SanctionsScreeningServiceTest
+      (outcomes, block on possible/confirmed match, fail closed, 24h reuse, re-screen on the same case),
+      PaymentRiskServiceTest (factors, bands, band never flips on noise, HIGH without a note refused, note audited), and
+      PaymentChecksTest: all three payment methods run the sanctions check before reading anything and hand the risk
+      check the payment and its note (Payables and ISO 20022 execute through these three).
+- [x] 4.2 Live on the UAE profile, on the final code: party screening outcomes and Re-screen (phase 2), blocked
+      payments, HIGH needing a note in Transfers, the AI mark on the Copilot, route options, file ingest (phase 1),
+      the risk panel and the dashboard queue (phase 3). Sanctions carries no AI mark: it is World-Check's control (D1).
+      The packaged jar started with the stub (phase 2).
+- [x] 4.3 CLAUDE.md: there is no root docker-compose.yml, so no Redis, Adminer or WireMock BaNCS stub; Option C,
+      the Docker commands and the 8081/8090 rows were describing nothing (8090 is defect-fix-service). Corrected; the
+      only stub is World-Check's, inside the backend.
+
+Phase 4 done (17 Dec): `mvn test` 942/0, tsc + eslint clean, `npm run build` passes.
 
 ### Later (decided, not scheduled)
 - Document extraction with Claude (D7): "Start from an invoice" on Create Payable. Fields get confidence and an IBAN

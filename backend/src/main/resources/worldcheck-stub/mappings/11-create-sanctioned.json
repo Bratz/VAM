@@ -1,0 +1,36 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "url": "/screening/v3/cases?screen=SYNC",
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.name =~ /.*SANCTIONED.*/i)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "caseSystemId": "stub-case-sanctioned",
+      "results": [
+        {
+          "resultId": "stub-r-sanctioned",
+          "referenceId": "e_stub_0001",
+          "matchStrength": "STRONG",
+          "matchedTerm": "SANCTIONED ENTITY (stub)",
+          "submittedTerm": "SANCTIONED ENTITY (stub)",
+          "matchedNameType": "PRIMARY",
+          "providerType": "WATCHLIST",
+          "categories": [
+            "Sanctions"
+          ],
+          "resolution": null
+        }
+      ]
+    }
+  }
+}

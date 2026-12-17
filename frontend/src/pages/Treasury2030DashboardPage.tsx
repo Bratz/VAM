@@ -19,6 +19,7 @@ import { PositionStrip } from '../components/PositionStrip';
 import { usePageHeaderActions } from '../context/usePageHeader';
 import { useEligibleCampaign } from '../hooks/useEligibleCampaign';
 import { CampaignBanner } from '../components/CampaignBanner';
+import { AiMark } from '../components/ai/AiMark';
 import { useTheme } from '../design-system/useTheme';
 import { useDefaultCurrency } from '../context/useMarket';
 import {
@@ -979,7 +980,9 @@ const Treasury2030DashboardPage: React.FC<Treasury2030DashboardPageProps> = ({ o
                         <span className={cn('rounded-full px-1.5 py-0 leading-4 text-caption font-medium uppercase tracking-[0.08em]', tri.cls)}>{tri.label}</span>
                         <span className="ml-auto caption">{it.timePressure?.displayText}</span>
                       </div>
-                      <p className="text-caption font-medium text-primary-900 dark:text-neutral-50 mt-1.5 leading-snug">{it.headline}</p>
+                      <p className="text-caption font-medium text-primary-900 dark:text-neutral-50 mt-1.5 leading-snug">
+                        {it.category === 'payment_risk' && <AiMark iconOnly className="mr-1 align-middle" />}{it.headline}
+                      </p>
                       <p className="caption mt-0.5">{it.detail}</p>
                       {go && (
                         <button

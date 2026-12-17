@@ -107,6 +107,15 @@
             <version>2.2.0</version>
         </dependency>
 
+        <!-- World-Check One stub (vam.sanctions.world-check.stub). Main scope, not test: until there are LSEG
+             credentials the deployed app screens against this, in-process, so local dev needs no Docker.
+             The standalone artifact shades Jetty and its other dependencies, so it cannot clash with Tomcat. -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>3.9.1</version>
+        </dependency>
+
         <!-- Sentry error monitoring — no-op when SENTRY_DSN is unset (see application.yml) -->
         <dependency>
             <groupId>io.sentry</groupId>
@@ -141,6 +150,16 @@
 
     <build>
         <plugins>
+            <!-- WorldCheckStubTest starts an HTTP server in the test JVM. On Windows sessions where AF_UNIX sockets fail
+                 under the user temp dir (AVD/RDP, see CLAUDE.md), JDK 21's selector cannot open its loopback pipe; a
+                 dir under target/ works there. Linux and macOS use a pipe instead and ignore this property. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-Djdk.net.unixdomain.tmpdir=${project.build.directory}</argLine>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

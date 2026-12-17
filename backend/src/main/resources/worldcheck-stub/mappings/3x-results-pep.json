@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/screening/v3/cases/stub-case-pep/results"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": [
+      {
+        "resultId": "stub-r-pep",
+        "referenceId": "e_stub_0002",
+        "matchStrength": "MEDIUM",
+        "matchedTerm": "PEP (stub)",
+        "submittedTerm": "PEP (stub)",
+        "matchedNameType": "PRIMARY",
+        "providerType": "WATCHLIST",
+        "categories": [
+          "PEP"
+        ],
+        "resolution": null
+      }
+    ]
+  }
+}

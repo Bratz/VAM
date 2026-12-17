@@ -3376,13 +3376,15 @@ export const payablesApiPhase2 = {
   // Execute payment for an approved payable
   /** fx: how a payable in another currency than its account is converted (a locked rate or a booked deal). */
   executePayment: async (payableId: string, executedBy: string, paymentChannel?: string, paymentMethod?: string,
-                         fx?: { fxPriceId?: string; fxQuoteId?: string; fxDealId?: string; fxDeals?: { dealId: string; amount: number }[] } | null): Promise<any> => {
+                         fx?: { fxPriceId?: string; fxQuoteId?: string; fxDealId?: string; fxDeals?: { dealId: string; amount: number }[] } | null,
+                         riskNote?: string): Promise<any> => {
     const response = await apiClient.post<ApiResponse<any>>(`/payables/${payableId}/execute`, {
       payableId,
       executedBy,
       paymentChannel,
       paymentMethod,
       ...(fx ?? {}),
+      riskNote: riskNote || undefined,
     });
     return extractPayableData(response.data);
   },
@@ -4224,6 +4226,7 @@ export interface Party {
   riskRating: RiskRating;
   riskScore?: number;
   sanctionsStatus: SanctionsStatus;
+  sanctionsLastChecked?: string;
   pepStatus: boolean;
   adverseMediaStatus: boolean;
   status: PartyStatus;
@@ -7870,6 +7873,8 @@ export interface Iso20022OutwardPaymentRequest {
   serviceLevel?: 'SEPA' | 'NURG' | 'URGP';
   /** The route chosen in the routing step, when one was. */
   routeSelectionId?: string;
+  /** Why a payment the AI risk check rates HIGH is safe to pay; required for those. */
+  riskNote?: string;
   /** FX when the currency is not the source account's (backend FxPaymentService). */
   fxPriceId?: string;
   fxQuoteId?: string;

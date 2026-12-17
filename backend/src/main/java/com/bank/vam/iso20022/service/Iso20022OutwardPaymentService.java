@@ -144,14 +144,14 @@ public class Iso20022OutwardPaymentService {
                 txn = postInHouse(pobo.ihbCurrent(), pobo.paymentVa().getId(), request.getAmount(), request.getCreditorName(),
                         request.getCreditorAccount(), request.getCreditorBic(), request.getCreditorBankName(),
                         request.getRemittanceInfo() != null ? request.getRemittanceInfo() : "POBO Payment to " + request.getCreditorName(),
-                        request.getRequestedExecutionDate(), "ISO20022_POBO");
+                        request.getRequestedExecutionDate(), "ISO20022_POBO", request.getRiskNote());
             } else if (Boolean.TRUE.equals(sourceVa.getIhbParticipant())) {
                 // IHB Current Account detected - auto-route through POBO flow
                 log.info("Source VA {} is IHB participant - auto-routing through POBO flow", sourceVa.getVaNumber());
                 txn = postInHouse(sourceVa, legacyPayer(sourceVa), request.getAmount(), request.getCreditorName(),
                         request.getCreditorAccount(), request.getCreditorBic(), request.getCreditorBankName(),
                         request.getRemittanceInfo() != null ? request.getRemittanceInfo() : "IHB POBO Payment to " + request.getCreditorName(),
-                        request.getRequestedExecutionDate(), "ISO20022_IHB_POBO");
+                        request.getRequestedExecutionDate(), "ISO20022_IHB_POBO", request.getRiskNote());
             } else {
                 // Standard Payment - delegate to TransactionService.makePayment()
                 txn = processStandardPaymentViaTransactionService(request);
@@ -217,6 +217,7 @@ public class Iso20022OutwardPaymentService {
                 .valueDate(request.getRequestedExecutionDate())
                 .channel("ISO20022")
                 .externalReference(request.getEndToEndId())
+                .riskNote(request.getRiskNote())
                 .build();
 
         // Delegate to TransactionService - this creates proper 4-leg accounting
@@ -268,7 +269,7 @@ public class Iso20022OutwardPaymentService {
      */
     private Transaction postInHouse(VirtualAccount owner, UUID payerVaId, BigDecimal amount, String creditorName,
                                     String creditorAccount, String creditorBic, String creditorBankName, String description,
-                                    LocalDate valueDate, String channel) {
+                                    LocalDate valueDate, String channel, String riskNote) {
         log.info("In-house payment: owner={} payer={} amount={} channel={}", owner.getVaNumber(), payerVaId, amount, channel);
         return transactionService.makeIhb6LegPoboPayment(TransactionDto.PoboPaymentRequest.builder()
                 .ownerVaId(owner.getId())
@@ -281,6 +282,7 @@ public class Iso20022OutwardPaymentService {
                 .description(description)
                 .valueDate(valueDate)
                 .channel(channel)
+                .riskNote(riskNote)
                 .build());
     }
 
@@ -461,7 +463,7 @@ public class Iso20022OutwardPaymentService {
             BigDecimal debit = fx == null ? instruction.getAmount() : fx.debitAmount();
             Transaction txn = postInHouse(pobo.ihbCurrent(), pobo.paymentVa().getId(), debit,
                     instruction.getCreditorName(), instruction.getCreditorAccount(), instruction.getCreditorBic(), null,
-                    instruction.getRemittanceInfo(), request.getRequestedExecutionDate(), "ISO20022_BULK_POBO");
+                    instruction.getRemittanceInfo(), request.getRequestedExecutionDate(), "ISO20022_BULK_POBO", null);
             if (fx != null) transactionService.settlePoboFx(fx, txn, pobo.paymentVa());
             return new Paid(txn, debit);
         }
@@ -473,7 +475,7 @@ public class Iso20022OutwardPaymentService {
             // IHB current account not enrolled: the in-house posting as before (payer from its treasury link)
             txn = postInHouse(sourceVa, legacyPayer(sourceVa), debit, instruction.getCreditorName(),
                     instruction.getCreditorAccount(), instruction.getCreditorBic(), null,
-                    instruction.getRemittanceInfo(), request.getRequestedExecutionDate(), "ISO20022_BULK_IHB_POBO");
+                    instruction.getRemittanceInfo(), request.getRequestedExecutionDate(), "ISO20022_BULK_IHB_POBO", null);
         } else {
             // Standard bulk - each instruction goes through makePayment
             TransactionDto.PaymentRequest paymentRequest = TransactionDto.PaymentRequest.builder()

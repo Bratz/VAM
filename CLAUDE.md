@@ -92,7 +92,10 @@ Corporate Digital Banking platform built on a Virtual Account Management core. F
 ### Stack
 - **Backend**: Spring Boot 3.2.5, Java 21, PostgreSQL 15 (schema via `hibernate.ddl-auto: update`; Flyway enabled for RLS/seed/backfill migrations, baseline-on-migrate at V13 — see Notes & Gotchas), Redis (optional), Spring Security/OAuth2
 - **Frontend**: React 18 + TypeScript, Vite 5, Tailwind, React Query, Zustand, React Router 6
-- **Infra**: Docker Compose (Postgres + Redis + Backend + Frontend + WireMock BaNCS stub + Adminer)
+- **Infra**: Docker Compose on the OCI VM only (`deploy/oci/docker-compose.yml`: Postgres, backend, mcp-gateway,
+  defect-fix-service, file-ingest-agent-service, Caddy; the frontend deploys to Vercel). There is no root compose
+  file, no Redis or Adminer container and no BaNCS stub. The one stub is World-Check One's, run inside the backend
+  (`vam.sanctions.world-check.stub`, on by default; see `WorldCheckStub`)
 
 ### Layout
 - `backend/` — Spring Boot service (`com.bank.vam`)
@@ -192,14 +195,10 @@ npm install
 npm run dev
 ```
 
-### Option C — Docker Compose (full stack)
-```
-copy .env.example .env
-docker-compose up --build -d
-docker-compose logs -f
-docker-compose down        # stop
-```
-Brings up Postgres, Redis, backend, frontend, WireMock BaNCS stub, and (with `--profile tools`) Adminer.
+### Option C — Docker Compose: not available locally
+The repo root has no `docker-compose.yml` (quickstart's "Docker Setup" says so and stops). This file used to describe
+one with Redis, Adminer and a WireMock BaNCS stub; none of them exists. `deploy/oci/docker-compose.yml` is the OCI VM's
+stack, deployed by the "Deploy to OCI VM" workflow, not a local one. Run locally with Option A or B.
 
 ### Access Points
 | Service       | URL                                              |
@@ -208,8 +207,6 @@ Brings up Postgres, Redis, backend, frontend, WireMock BaNCS stub, and (with `--
 | Backend API   | http://localhost:8080/api                        |
 | Swagger UI    | http://localhost:8080/api/swagger-ui.html        |
 | Health        | http://localhost:8080/api/actuator/health        |
-| Adminer (DB)  | http://localhost:8081 (Docker, `tools` profile)  |
-| BaNCS stub    | http://localhost:8090 (Docker)                   |
 
 ### Common Commands
 ```
@@ -223,11 +220,6 @@ mvn flyway:info              # migration status
 npm run dev                  # dev server
 npm run build                # production build
 npm run lint                 # lint
-
-# Docker
-docker-compose up -d
-docker-compose down
-docker-compose logs -f backend
 ```
 
 ---
@@ -235,5 +227,5 @@ docker-compose logs -f backend
 ## Notes & Gotchas
 - Server context path is `/api` — frontend talks to `http://localhost:8080/api` (Vite proxy in `vite.config.ts`).
 - Flyway is enabled (`spring.flyway.enabled: true`, baselined at V13) and auto-applies `backend/src/main/resources/db/migration/*.sql` on every startup — **not** `database/migrations/*.sql`, which is a hand-kept duplicate that never runs on its own. See "How to Start the Application" above. A new migration must not redefine a column/table an `@Entity` also maps; that stays on `hibernate.ddl-auto: update`.
-- If you change `application.yml` profiles, mirror env vars in `.env` / `docker-compose.yml`.
+- If you change `application.yml` profiles, mirror env vars in `.env` / `deploy/oci/docker-compose.yml`.
 - Redis is optional in dev; comment out the Redis block in `application.yml` if not running it.

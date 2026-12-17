@@ -46,6 +46,7 @@ import {
 } from './api';
 import { fxExposureApi, type PolicyBreach } from './fxMarketApi';
 import { fxDealApi, type DealAttention } from './fxDealApi';
+import { paymentRiskApi } from './paymentRiskApi';
 import {
   AttentionItem,
   AttentionSeverity,
@@ -442,6 +443,32 @@ async function produceFxDeals(_entityId?: string): Promise<AttentionItem[]> {
   }
 }
 
+/** Payables ready to pay that the AI risk check rates HIGH (PaymentRiskController /attention). */
+async function producePaymentRisks(entityId?: string): Promise<AttentionItem[]> {
+  try {
+    return (await paymentRiskApi.attention(entityId)).map((a) => {
+      const ms = a.dueDate ? new Date(a.dueDate).getTime() - Date.now() : null;
+      return {
+        id: `payment_risk:${a.payableId}`,
+        severity: 'high',
+        category: 'payment_risk',
+        headline: `High-risk payment · ${a.vendorName} · ${a.payableNumber}`,
+        detail: `${a.verdict.reasons.map((r) => r.detail).join('; ')}. Paying it needs a note.`,
+        context: { entityId: a.corporateId, entityName: a.corporateName, reference: a.payableNumber,
+          counterpartyName: a.vendorName, nativeAmount: { value: a.amount, currency: a.currency } },
+        timePressure: ms == null ? { kind: 'relative_past', displayText: 'now', millisecondsSinceEvent: 0 }
+          : ms <= 0 ? { kind: 'relative_past', displayText: `due ${a.dueDate}`, millisecondsSinceEvent: -ms }
+          : { kind: 'relative_future', displayText: `due ${a.dueDate}`, millisecondsToDeadline: ms },
+        actions: [{ label: 'Review', kind: 'navigate', actionId: 'payables', requiresConfirmation: false }],
+        createdAt: new Date().toISOString(),
+      } satisfies AttentionItem;
+    });
+  } catch (err) {
+    console.warn('[cockpit] producePaymentRisks failed:', err);
+    return [];
+  }
+}
+
 async function produceConcentrationRisks(_entityId?: string): Promise<AttentionItem[]> {
   // TODO V2: needs the `bank_credit_rating` reference table to know which
   // counterparty banks tip the portfolio over its concentration limit.
@@ -487,6 +514,7 @@ export const cockpitApi = {
       producePendingApprovals(entityId),
       produceFxExposures(entityId),
       produceFxDeals(entityId),
+      producePaymentRisks(entityId),
       produceConcentrationRisks(entityId),
     ]);
     const items: AttentionItem[] = [];

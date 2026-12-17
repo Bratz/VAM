@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/screening/v3/cases/stub-case-sanctioned/results"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": [
+      {
+        "resultId": "stub-r-sanctioned",
+        "referenceId": "e_stub_0001",
+        "matchStrength": "STRONG",
+        "matchedTerm": "SANCTIONED ENTITY (stub)",
+        "submittedTerm": "SANCTIONED ENTITY (stub)",
+        "matchedNameType": "PRIMARY",
+        "providerType": "WATCHLIST",
+        "categories": [
+          "Sanctions"
+        ],
+        "resolution": null
+      }
+    ]
+  }
+}

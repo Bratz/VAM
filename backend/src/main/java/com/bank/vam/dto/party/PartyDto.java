@@ -70,6 +70,7 @@ public class PartyDto {
         private String riskRating;
         private Integer riskScore;
         private String sanctionsStatus;
+        private LocalDateTime sanctionsLastChecked;
         private Boolean pepStatus;
         private Boolean adverseMediaStatus;
 

@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "/screening/v3/cases/stub-case-clear/results"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": []
+  }
+}
