@@ -1350,7 +1350,11 @@ const PartyDetailModal: React.FC<{
           setDocuments(Array.isArray(docRes.data) ? docRes.data : []);
         }
       }).finally(() => setLoading(false));
+    }
+  }, [party?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- a different party, not a refreshed copy of this one
 
+  useEffect(() => {
+    if (party) {
       // Initialize form data
       setKycFormData({ kycStatus: party.kycStatus, kycExpiresAt: party.kycExpiresAt || '' });
       setRiskFormData({ riskRating: party.riskRating, riskScore: party.riskScore?.toString() || '' });
@@ -2431,7 +2435,7 @@ const PartiesPage: React.FC = () => {
 
           {/* Detail Modal */}
           <PartyDetailModal
-            party={selectedParty}
+            party={selectedParty && (parties.find((p) => p.id === selectedParty.id) ?? selectedParty)} // fresh after re-screen/KYC edits
             onClose={() => setSelectedParty(null)}
             entities={entities}
             onEdit={handleEditParty}
