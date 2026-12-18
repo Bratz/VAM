@@ -19,6 +19,37 @@ export interface PerCurrencyLine {
   detail: string;
 }
 
+/**
+ * Balance a sweep LEAVES in its source account: the target (TARGET_BALANCE),
+ * the cap (THRESHOLD), the unswept share (PERCENTAGE), nothing (ZERO_BALANCE).
+ * Clamped to [0, bal], so residual + swept = bal exactly. Interest and bank
+ * fees both read it, so what stays and what moves can't disagree.
+ */
+export function residualAfterSweep(
+  bal: number,
+  rule: SimulatedRule | undefined,
+): number {
+  if (bal <= 0 || !rule) return 0;
+  let residual: number;
+  switch (rule.sweepType) {
+    case 'TARGET_BALANCE':
+      residual = Math.max(0, rule.targetAmount ?? 0);
+      break;
+    case 'THRESHOLD':
+      residual = Math.max(0, rule.thresholdMax ?? bal);
+      break;
+    case 'PERCENTAGE': {
+      const pct = Math.min(1, Math.max(0, (rule.percentage ?? 0) / 100));
+      residual = bal * (1 - pct);
+      break;
+    }
+    case 'ZERO_BALANCE':
+    default:
+      residual = 0;
+  }
+  return Math.min(bal, Math.max(0, residual));
+}
+
 export function emptyLine(detail = ''): PerCurrencyLine {
   return { live: {}, proposed: {}, detail };
 }

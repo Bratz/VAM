@@ -9,11 +9,11 @@
 //                 rate. A *proposed* pool does NOT exist in "live", so it
 //                 never lifts the live baseline (Δ then = the real uplift).
 //   • Proposed  : a proposed-pool member earns the SimulatedPool rate
-//                 (engine-truth annual %); a non-pool shadow keeps the
-//                 existing ZBA concentration math (unchanged — zero
-//                 regression). Hybrid (a member ALSO swept): the sweep moves
-//                 its physical amount, the RESIDUAL stays and earns the pool
-//                 rate (attribution A); the swept part flows to its target.
+//                 (engine-truth annual %). A swept shadow keeps the RESIDUAL
+//                 its rule leaves (target / threshold cap / unswept share;
+//                 0 under ZBA) at its own proposed rate — the pool rate for a
+//                 hybrid member (attribution A) — and only the swept part
+//                 flows to its target.
 //   • Internal/IHB : DEFERRED — disclosed, not faked.
 //
 // `proposedContributions` is the single generator for the proposed side, used
@@ -33,6 +33,7 @@ import {
   concentrationTopology,
   depositRatePct,
   emptyLine,
+  residualAfterSweep,
 } from './shared';
 
 type Basket = 'pool' | 'external';
@@ -44,36 +45,6 @@ type Basket = 'pool' | 'external';
  * Tracked so the disclosure can name which it is.
  */
 export type PoolKind = 'proposed' | 'live';
-
-/**
- * Residual balance RETAINED after the sweep rule physically moves its part
- * (attribution A). Clamped to [0, bal] so residual + swept = bal exactly
- * (the no-double-count invariant holds by construction).
- */
-function residualAfterSweep(
-  bal: number,
-  rule: SimulatedRule | undefined,
-): number {
-  if (bal <= 0 || !rule) return 0;
-  let residual: number;
-  switch (rule.sweepType) {
-    case 'TARGET_BALANCE':
-      residual = Math.max(0, rule.targetAmount ?? 0);
-      break;
-    case 'THRESHOLD':
-      residual = Math.max(0, rule.thresholdMax ?? bal);
-      break;
-    case 'PERCENTAGE': {
-      const pct = Math.min(1, Math.max(0, (rule.percentage ?? 0) / 100));
-      residual = bal * (1 - pct);
-      break;
-    }
-    case 'ZERO_BALANCE':
-    default:
-      residual = 0;
-  }
-  return Math.min(bal, Math.max(0, residual));
-}
 
 /** memberLocalId → its proposed pool (validation guarantees ≤1). */
 function poolByShadow(input: ScoreInputs): Map<string, SimulatedPool> {
@@ -156,24 +127,23 @@ function proposedContributions(
     const sweptRule = ruleOf.get(shadow.localId);
 
     if (sweptRule) {
-      // Swept. A hybrid pool member keeps its residual at the pool rate;
-      // a non-pool swept shadow contributes 0 (ZBA — unchanged).
-      if (pbs.has(shadow.localId)) {
-        const residual = residualAfterSweep(bal, sweptRule);
-        const { ratePct, basket, poolKind } = proposedRate(
-          input,
-          shadow.localId,
-          acc,
-          pbs,
-        );
-        out.push({ ccy, amount: residual * (ratePct / 100), basket, poolKind });
-      }
+      // Swept. What the rule leaves behind stays here and earns this
+      // account's rate: the pool rate for a hybrid pool member, else its own.
+      // Nothing under ZBA (residual 0).
+      const residual = residualAfterSweep(bal, sweptRule);
+      const { ratePct, basket, poolKind } = proposedRate(
+        input,
+        shadow.localId,
+        acc,
+        pbs,
+      );
+      out.push({ ccy, amount: residual * (ratePct / 100), basket, poolKind });
       continue;
     }
 
     // Target / standalone: earns on its concentrated balance. Children
-    // contribute the part that physically moved — full balance under ZBA,
-    // (balance − residual) for a hybrid pool child.
+    // contribute only the part that physically moved: full balance under
+    // ZBA, (balance − residual) under target, threshold and percentage.
     let concentrated = bal;
     for (const childId of childrenOf.get(shadow.localId) ?? []) {
       const childShadow = byLocalId.get(childId);
@@ -181,9 +151,7 @@ function proposedContributions(
         ? accountOf(childShadow, accountsById)
         : undefined;
       const cBal = childAcc?.currentBalance ?? 0;
-      concentrated += pbs.has(childId)
-        ? cBal - residualAfterSweep(cBal, ruleOf.get(childId))
-        : cBal;
+      concentrated += cBal - residualAfterSweep(cBal, ruleOf.get(childId));
     }
     const { ratePct, basket, poolKind } = proposedRate(
       input,

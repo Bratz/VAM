@@ -21,7 +21,13 @@ import type {
   SimulatedRule,
   SimulatorChargeConfig,
 } from '../../../components/simulator/types';
-import { PerCurrencyLine, accountOf, addAmount, emptyLine } from './shared';
+import {
+  PerCurrencyLine,
+  accountOf,
+  addAmount,
+  emptyLine,
+  residualAfterSweep,
+} from './shared';
 
 function railOf(rule: SimulatedRule): string {
   if (rule.paymentRail) return rule.paymentRail;
@@ -45,16 +51,6 @@ function chargeTypesFor(rule: SimulatedRule): string[] {
   }
 }
 
-function principalOf(rule: SimulatedRule, sourceBalanceSum: number): number {
-  switch (rule.sweepType) {
-    case 'TARGET_BALANCE':
-      return rule.targetAmount ?? sourceBalanceSum;
-    case 'PERCENTAGE':
-      return ((rule.percentage ?? 100) / 100) * sourceBalanceSum;
-    default:
-      return sourceBalanceSum;
-  }
-}
 
 function pickConfig(
   configs: SimulatorChargeConfig[],
@@ -107,11 +103,12 @@ export function bankFees(input: ScoreInputs): PerCurrencyLine {
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
     if (sources.length === 0) continue;
 
-    const sourceBalanceSum = sources.reduce((sum, s) => {
-      const acc = accountOf(s, accountsById);
-      return sum + (acc?.currentBalance ?? 0);
+    // Principal = what each source actually moves (balance − what the rule
+    // leaves), the same split interestYield uses.
+    const principal = sources.reduce((sum, s) => {
+      const bal = accountOf(s, accountsById)?.currentBalance ?? 0;
+      return sum + bal - residualAfterSweep(bal, rule);
     }, 0);
-    const principal = principalOf(rule, sourceBalanceSum);
     const execs = constants.executionsPerYear[rule.frequency] ?? 0;
     if (execs === 0) continue;
 

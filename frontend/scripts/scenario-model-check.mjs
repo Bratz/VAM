@@ -178,5 +178,47 @@ check('poolBasketKind: mixed when one member is proposed-pooled and another live
   );
 });
 
+// ---------------------------------------------------------------------------
+// What a sweep leaves behind (scoreFormulas/interestYield.ts, bankFees.ts)
+//
+// A target-balance sweep leaves its target in the source account. The score
+// used to drop that buffer for a non-pool source and credit the header with the
+// full balance, so a target sweep scored exactly like zero-balance; and a
+// percentage fee was charged on the target, not on what moved.
+// ---------------------------------------------------------------------------
+const { interestYield } = await load('src/utils/simulator/scoreFormulas/interestYield.ts', 'interestYield2.mjs');
+const { bankFees } = await load('src/utils/simulator/scoreFormulas/bankFees.ts', 'bankFees.mjs');
+
+const sweepInputs = (ruleExtra) => {
+  const shadows = [sh('hdr'), sh('ops', 'CHILD')];
+  return {
+    proposedShadows: shadows,
+    proposedRules: [{ ...rule('r1', ['ops'], 'hdr'), frequency: 'WEEKLY', ...ruleExtra }],
+    proposedPools: [],
+    accountsById: new Map([acct('pa-hdr', 0, 3), acct('pa-ops', 1_000_000, 4)]),
+    chargeConfigs: [{ status: 'ACTIVE', chargeType: 'TRANSACTION_FEE', chargeCategory: 'PERCENTAGE',
+      percentageRate: 0.1, currencyCode: 'AED', isDomestic: true }],
+    constants: { executionsPerYear: { DAILY: 252, WEEKLY: 52, MONTHLY: 12, ON_DEMAND: 1 } },
+    pooledByPhys: new Map(),
+  };
+};
+
+check('interest: zero-balance moves the whole balance to the header rate', () => {
+  // 1,000,000 at the header's 3%; nothing left at the source.
+  assert.equal(interestYield(sweepInputs({})).proposed.AED, 30_000);
+});
+
+check('interest: a target balance stays at the source rate; only the rest moves', () => {
+  // 250,000 stays at 4% (10,000) + 750,000 moves to 3% (22,500).
+  const line = interestYield(sweepInputs({ sweepType: 'TARGET_BALANCE', targetAmount: 250_000 }));
+  assert.equal(line.proposed.AED, 32_500);
+});
+
+check('fees: a percentage charge is on what moves, not on the target', () => {
+  // 0.1% of the 750,000 moved, 52 runs a year.
+  const line = bankFees(sweepInputs({ sweepType: 'TARGET_BALANCE', targetAmount: 250_000 }));
+  assert.equal(Math.round(line.proposed.AED), 39_000);
+});
+
 console.log(`
 ${checks} checks passed`);
