@@ -31,7 +31,8 @@ INSERT INTO users (id, username, email, password_hash, display_name, status, ver
     ('0288504f-3c31-4ae6-9191-a75f6ab42866', 'albion.treasurer',    'treasurer@albionindustrial.example', crypt('demo-password-2026', gen_salt('bf')), 'James Whitfield',  'ACTIVE', 0),
     ('21307e77-fed6-4e58-b6ac-29363842f9f9', 'almawarid.treasurer', 'treasurer@almawaridtrading.example', crypt('demo-password-2026', gen_salt('bf')), 'Fatima Al-Rashid', 'ACTIVE', 0),
     ('4d14227a-9200-4105-a3fa-53b35f39826f', 'helios.treasurer',    'treasurer@heliosglobal.example',     crypt('demo-password-2026', gen_salt('bf')), 'Marcus Chen',      'ACTIVE', 0),
-    ('4661a48b-f407-4916-b453-d71160f6a7b9', 'brato.treasurer',     'treasurer@bratologistics.example',   crypt('demo-password-2026', gen_salt('bf')), 'Amara Osei',       'ACTIVE', 0)
+    ('4661a48b-f407-4916-b453-d71160f6a7b9', 'brato.treasurer',     'treasurer@bratologistics.example',   crypt('demo-password-2026', gen_salt('bf')), 'Amara Osei',       'ACTIVE', 0),
+    ('6a1c0e55-7e5d-4c1b-9a51-111111111111', 'testmnc.treasurer',   'treasurer@testmnc.example',          crypt('demo-password-2026', gen_salt('bf')), 'Rania Haddad',     'ACTIVE', 0)
 ON CONFLICT (username) DO NOTHING;
 
 -- Corporate-wide VIEW grants — one per treasurer, matching the flagship
@@ -44,7 +45,8 @@ FROM (VALUES
     ('albion.treasurer',    'MNC-GBP-003'),
     ('almawarid.treasurer', 'MNC-SAR-002'),
     ('helios.treasurer',    'MNC-USD-004'),
-    ('brato.treasurer',     'MNC-AED-005')
+    ('brato.treasurer',     'MNC-AED-005'),
+    ('testmnc.treasurer',   'TEST-MNC-001')
 ) AS grant_map(username, corporate_code)
 JOIN users u ON u.username = grant_map.username
 JOIN corporates c ON c.corporate_id = grant_map.corporate_code
