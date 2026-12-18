@@ -47,7 +47,7 @@ class PaymentRiskServiceTest {
                 mock(PartyBankAccountRepository.class), predictions, audit, new ObjectMapper(), market);
         at(WED_10AM);
         when(queries.paymentsTo(eq(CORP), anyString())).thenReturn(past);
-        when(queries.knownCountries(CORP)).thenReturn(List.of("AE", "GB"));
+        when(queries.knownCountries(eq(CORP), anyString())).thenReturn(List.of("AE", "GB"));
     }
 
     void at(LocalDateTime t) {

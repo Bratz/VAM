@@ -205,7 +205,7 @@ public class PaymentRiskService {
         boolean round = in.amount() != null && in.amount().compareTo(BigDecimal.valueOf(10_000)) >= 0
                 && in.amount().remainder(BigDecimal.valueOf(1_000)).signum() == 0;
 
-        Set<String> known = Set.copyOf(queries.knownCountries(in.corporateId()));
+        Set<String> known = Set.copyOf(queries.knownCountries(in.corporateId(), SanctionsScreening.keyOf(in.beneficiaryName())));
         boolean unusual = in.beneficiaryCountry() != null && !in.beneficiaryCountry().isBlank() && !known.isEmpty()
                 && !known.contains(in.beneficiaryCountry().trim().toUpperCase(Locale.ROOT));
 

@@ -37,11 +37,15 @@ public interface PaymentRiskQueries extends Repository<Transaction, UUID> {
             """, nativeQuery = true)
     List<PastPayment> paymentsTo(@Param("corporateId") UUID corporateId, @Param("nameKey") String nameKey);
 
-    /** Countries of the corporate's legal entities and of its counterparties (ISO codes as stored, upper-cased). */
+    /**
+     * Countries of the corporate's legal entities and of its other counterparties (ISO codes as stored, upper-cased).
+     * The party being paid ({@code nameKey}) is left out: its own record would otherwise make its country "known".
+     */
     @Query(value = """
             SELECT DISTINCT UPPER(country_code) FROM legal_entities WHERE corporate_id = :corporateId AND country_code IS NOT NULL
             UNION
             SELECT DISTINCT UPPER(country) FROM parties WHERE corporate_id = :corporateId AND country IS NOT NULL
+              AND UPPER(REGEXP_REPLACE(TRIM(legal_name), '\\s+', ' ', 'g')) <> :nameKey
             """, nativeQuery = true)
-    List<String> knownCountries(@Param("corporateId") UUID corporateId);
+    List<String> knownCountries(@Param("corporateId") UUID corporateId, @Param("nameKey") String nameKey);
 }
