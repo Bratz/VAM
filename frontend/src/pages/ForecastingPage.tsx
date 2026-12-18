@@ -35,6 +35,7 @@ import {
   ComposedChart,
   Bar,
   Line,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -57,11 +58,13 @@ import { useTheme } from '../design-system/useTheme';
 import {
   forecastApi,
   ForecastSummary,
+  ForecastModelView,
   ForecastLine as ForecastLineDto,
   ForecastSource,
   ForecastWeeklyBucket,
 } from '../services/api';
 import { formatCurrency, formatAmountForTile, cn } from '../utils';
+import { AiMark } from '../components/ai/AiMark';
 
 // ============================================================================
 // Constants
@@ -98,6 +101,8 @@ function useChartColors() {
     inflowBar:     isDark ? '#7da698' : '#578b7a',  // success-400 / success-500
     outflowBar:    isDark ? '#cb8f8a' : '#bb6d67',  // error-400 / error-500
     balanceLine:   isDark ? '#81bccb' : '#177891',  // accent-400 / accent-600
+    modelLine:     isDark ? '#f07aa6' : '#d6246e',  // the AI mark's magenta
+    modelBand:     isDark ? 'rgba(240,122,166,0.14)' : 'rgba(214,36,110,0.08)',
     shortfallArea: isDark ? 'rgba(187,109,103,0.14)' : 'rgba(187,109,103,0.08)', // error-500
     tooltipBg:     isDark ? '#343638' : '#ffffff',  // neutral-800
     tooltipText:   isDark ? '#f2f2f3' : '#46494c',  // neutral-50 / primary-900
@@ -194,6 +199,17 @@ const ForecastingPage: React.FC = () => {
     return () => { alive = false; };
   }, [currentCorporateId, currency, horizon]);
 
+  // The AI Model view of the same run: receivables on their predicted paid dates (never part of the totals).
+  const [modelView, setModelView] = useState<ForecastModelView | null>(null);
+  useEffect(() => {
+    if (!summary?.runId) { setModelView(null); return; }
+    let alive = true;
+    forecastApi.getModelView(summary.runId, { currency: summary.currency || undefined, horizonDays: horizon })
+      .then((r) => { if (alive) setModelView(r.success && r.data && r.data.moved > 0 ? r.data : null); })
+      .catch(() => { if (alive) setModelView(null); });
+    return () => { alive = false; };
+  }, [summary?.runId, summary?.currency, horizon]);
+
   // ------------------------------------------------------------------------
   // POST /run — fire forecast on demand
   // ------------------------------------------------------------------------
@@ -267,13 +283,24 @@ const ForecastingPage: React.FC = () => {
 
   const chartData = useMemo(() => {
     if (!summary?.weeklyBuckets) return [];
-    return summary.weeklyBuckets.map((b) => ({
-      bucket: b,
-      label: ISO_WEEK_FMT(b.weekStart),
-      net: Number(b.netCashflow ?? 0),
-      closing: Number(b.closingBalance ?? 0),
-    }));
-  }, [summary]);
+    // With the Model view on, every week of the horizon is drawn (it has them all), so money the model expects
+    // later shows up when it arrives; otherwise only the weeks the forecast has lines in, as before.
+    const buckets = new Map(summary.weeklyBuckets.map((b) => [b.weekStart, b]));
+    const weeks = modelView ? modelView.weeks.map((w) => w.weekStart) : summary.weeklyBuckets.map((b) => b.weekStart);
+    const model = new Map((modelView?.weeks ?? []).map((w) => [w.weekStart, w]));
+    return weeks.map((week) => {
+      const b = buckets.get(week);
+      const m = model.get(week);
+      return {
+        bucket: b,
+        label: ISO_WEEK_FMT(week),
+        net: Number(b?.netCashflow ?? 0),
+        closing: Number(b?.closingBalance ?? m?.forecastClosing ?? 0),
+        model: m ? Number(m.modelClosing) : undefined,
+        modelRange: m ? [Number(m.lowClosing), Number(m.highClosing)] as [number, number] : undefined,
+      };
+    });
+  }, [summary, modelView]);
 
   // X-axis indices where closingBalance < 0 — paint a red reference area there.
   const shortfallSpans = useMemo(() => {
@@ -398,6 +425,7 @@ const ForecastingPage: React.FC = () => {
               currency={ccyForFormat}
               onSelectBucket={(b) => openWeekDrawer(b)}
             />
+            {modelView?.largestGap && <ModelViewNote gap={modelView.largestGap} currency={ccyForFormat} />}
           </Card>
 
           <CategoryBreakdownCard
@@ -474,7 +502,7 @@ const MetricStrip: React.FC<{ summary: ForecastSummary; currency: string; horizo
 // ============================================================================
 
 interface ChartBlockProps {
-  data: { bucket: ForecastWeeklyBucket; label: string; net: number; closing: number }[];
+  data: { bucket?: ForecastWeeklyBucket; label: string; net: number; closing: number; model?: number; modelRange?: [number, number] }[];
   shortfallSpans: { from: number; to: number }[];
   colors: ReturnType<typeof useChartColors>;
   currency: string;
@@ -537,6 +565,7 @@ const ChartBlock: React.FC<ChartBlockProps> = ({ data, shortfallSpans, colors, c
           <Legend
             wrapperStyle={{ paddingTop: '8px', color: colors.tickFill, fontSize: 12 }}
             iconType="circle"
+            formatter={(value: string) => <span style={{ color: colors.tickFill }}>{value}</span>}
           />
 
           {/* Red shading where projected closing balance dips below 0. */}
@@ -566,6 +595,16 @@ const ChartBlock: React.FC<ChartBlockProps> = ({ data, shortfallSpans, colors, c
             ))}
           </Bar>
 
+          {/* AI Model view — right axis: a band from receivables arriving late to early, and its dashed line. */}
+          {data.some((d) => d.model !== undefined) && (
+            <Area yAxisId="right" type="monotone" dataKey="modelRange" name="Model view range"
+              stroke="none" fill={colors.modelBand} tooltipType="none" isAnimationActive={false} />
+          )}
+          {data.some((d) => d.model !== undefined) && (
+            <Line yAxisId="right" type="monotone" dataKey="model" name="Model view"
+              stroke={colors.modelLine} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 4 }} />
+          )}
+
           {/* Line — right axis, cumulative closing balance. */}
           <Line
             yAxisId="right"
@@ -580,6 +619,27 @@ const ChartBlock: React.FC<ChartBlockProps> = ({ data, shortfallSpans, colors, c
         </ComposedChart>
       </ResponsiveContainer>
     </div>
+  );
+};
+
+// ============================================================================
+// ModelViewNote — the one sentence that says why the Model view differs
+// ============================================================================
+
+const ModelViewNote: React.FC<{ gap: NonNullable<ForecastModelView['largestGap']>; currency: string }> = ({ gap, currency }) => {
+  const less = gap.amount < 0;
+  // A customer's name where the invoice has one, else its number.
+  const who = [...new Set(gap.movers.map((m) => m.customerName || m.receivableNumber))];
+  const names = who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0];
+  return (
+    <p className="mt-3 body-sm text-neutral-600 dark:text-neutral-300 flex items-start gap-2">
+      <AiMark />
+      <span>
+        Model view: {formatCurrency(Math.abs(gap.amount), currency)} {less ? 'less' : 'more'} by the week of{' '}
+        {ISO_WEEK_FMT(gap.weekStart)}{names ? `, mostly receivables expected ${less ? 'later' : 'sooner'}: ${names}` : ''}.
+        {' '}The forecast's figures above don't include it.
+      </span>
+    </p>
   );
 };
 

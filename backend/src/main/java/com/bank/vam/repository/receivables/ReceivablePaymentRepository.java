@@ -27,6 +27,11 @@ public interface ReceivablePaymentRepository extends JpaRepository<ReceivablePay
     // ========================================================================
 
     List<ReceivablePayment> findByReceivableId(UUID receivableId);
+
+    /** Every payment received against this corporate's receivables: [customerPartyId, customerName, dueDate, paymentDate]. */
+    @Query("select r.customerPartyId, r.customerName, r.dueDate, p.paymentDate from ReceivablePayment p, Receivable r "
+            + "where p.receivableId = r.id and r.corporateId = :corporateId and r.dueDate is not null")
+    List<Object[]> paymentTimingsByCorporate(@Param("corporateId") UUID corporateId);
     
     List<ReceivablePayment> findByReceivableIdOrderByPaymentDateDesc(UUID receivableId);
     

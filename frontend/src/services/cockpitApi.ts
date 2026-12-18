@@ -47,6 +47,7 @@ import {
 import { fxExposureApi, type PolicyBreach } from './fxMarketApi';
 import { fxDealApi, type DealAttention } from './fxDealApi';
 import { paymentRiskApi } from './paymentRiskApi';
+import { paidDateApi } from './paidDateApi';
 import {
   AttentionItem,
   AttentionSeverity,
@@ -469,6 +470,28 @@ async function producePaymentRisks(entityId?: string): Promise<AttentionItem[]> 
   }
 }
 
+/** Open receivables the AI expects to be paid late (PaidDateController /attention): consider a reminder. */
+async function produceLikelyLate(entityId?: string): Promise<AttentionItem[]> {
+  try {
+    return (await paidDateApi.attention(entityId)).map(({ prediction: p, corporateName }) => ({
+      id: `likely_late:${p.receivableId}`,
+      severity: 'medium',
+      category: 'likely_late',
+      headline: `Likely late · ${p.customerName} · ${p.receivableNumber}`,
+      detail: `${p.verdict.reasons.map((r) => r.detail).join('; ')}. Expected around ${p.predictedDate}; consider a reminder.`,
+      context: { entityId: p.corporateId, entityName: corporateName, reference: p.receivableNumber,
+        counterpartyName: p.customerName, nativeAmount: { value: p.outstanding, currency: p.currency } },
+      timePressure: { kind: 'relative_future', displayText: `expected ${p.predictedDate}`,
+        millisecondsToDeadline: Math.max(0, new Date(p.predictedDate).getTime() - Date.now()) },
+      actions: [{ label: 'Review', kind: 'navigate', actionId: 'receivables', requiresConfirmation: false }],
+      createdAt: new Date().toISOString(),
+    } satisfies AttentionItem));
+  } catch (err) {
+    console.warn('[cockpit] produceLikelyLate failed:', err);
+    return [];
+  }
+}
+
 async function produceConcentrationRisks(_entityId?: string): Promise<AttentionItem[]> {
   // TODO V2: needs the `bank_credit_rating` reference table to know which
   // counterparty banks tip the portfolio over its concentration limit.
@@ -515,6 +538,7 @@ export const cockpitApi = {
       produceFxExposures(entityId),
       produceFxDeals(entityId),
       producePaymentRisks(entityId),
+      produceLikelyLate(entityId),
       produceConcentrationRisks(entityId),
     ]);
     const items: AttentionItem[] = [];

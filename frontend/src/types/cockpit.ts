@@ -35,7 +35,9 @@ export type AttentionCategory =
   | 'fx_exposure'
   | 'concentration_risk'
   // A payable ready to pay that the AI risk check rates HIGH: paying it needs a note (D6).
-  | 'payment_risk';
+  | 'payment_risk'
+  // An open receivable the AI expects to be paid late: consider a reminder.
+  | 'likely_late';
 
 /**
  * Time pressure is data, not chrome. Every attention item carries one. The

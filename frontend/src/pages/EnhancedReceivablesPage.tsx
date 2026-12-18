@@ -23,6 +23,8 @@ import { OutboxTab } from '../components/collections/OutboxTab';
 import { CollectionPlanModal } from '../components/collections/CollectionPlanModal';
 import { HedgedMarker, InvoiceHedgeList } from '../components/payments/InvoiceHedges';
 import { useInvoiceHedges } from '../hooks/useInvoiceHedges';
+import { LikelyPaid } from '../components/ai/LikelyPaid';
+import { usePaidDates } from '../hooks/usePaidDates';
 
 /** Invoices that can still be collected (by COBO or a collection run): open, partly paid or overdue. */
 const COLLECTABLE = ['OPEN', 'PARTIAL', 'OVERDUE'];
@@ -385,6 +387,8 @@ const EnhancedReceivablesPage: React.FC = () => {
   const [creditInvoice, setCreditInvoice] = useState<InvoicePhase3 | null>(null);
   const [viewInvoice, setViewInvoice] = useState<InvoicePhase3 | null>(null);
   const hedges = useInvoiceHedges(selectedCorporateId, 'RECEIVABLE', invoices);
+  const paidDates = usePaidDates(selectedCorporateId, invoices);
+  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
   const [creditLoading, setCreditLoading] = useState(false);
 
   // Fetch initial data
@@ -652,7 +656,16 @@ const EnhancedReceivablesPage: React.FC = () => {
       .sort((a, b) => (a.owningEntityCode ?? '').localeCompare(b.owningEntityCode ?? '')
         || a.currencyCode.localeCompare(b.currencyCode) || (b.invoiceDate ?? '').localeCompare(a.invoiceDate ?? '')),
   }), [filteredInvoices]);
-  const visibleInvoices = chipInvoices[invoiceFilter];
+  // Only "Likely paid" sorts: by predicted date, invoices with none (closed, or the model off) last either way.
+  const visibleInvoices = useMemo(() => {
+    const list = chipInvoices[invoiceFilter];
+    if (sort?.key !== 'likelyPaid') return list;
+    const sign = sort.dir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      const x = paidDates[a.id]?.predictedDate, y = paidDates[b.id]?.predictedDate;
+      return !x ? (y ? 1 : 0) : !y ? -1 : sign * x.localeCompare(y);
+    });
+  }, [chipInvoices, invoiceFilter, sort, paidDates]);
 
   // Handlers
   const handleSelectInvoice = (id: string) => {
@@ -985,6 +998,9 @@ const EnhancedReceivablesPage: React.FC = () => {
                 <DataTable
                   data={visibleInvoices}
                   keyExtractor={(invoice) => invoice.id}
+                  sortKey={sort?.key}
+                  sortDirection={sort?.dir}
+                  onSort={(key, dir) => setSort({ key, dir })}
                   emptyIcon={<FileText className="w-12 h-12 text-neutral-300 dark:text-neutral-400" />}
                   emptyTitle="No invoices found"
                   emptyDescription={invoiceFilter === 'cobo'
@@ -1065,6 +1081,11 @@ const EnhancedReceivablesPage: React.FC = () => {
                           </div>
                         );
                       },
+                    },
+                    {
+                      key: 'likelyPaid',
+                      header: 'Likely paid', minWidth: 115, dropOrder: 1, sortable: true,
+                      render: (_, invoice) => <LikelyPaid prediction={paidDates[invoice.id]} />,
                     },
                     {
                       key: 'status',

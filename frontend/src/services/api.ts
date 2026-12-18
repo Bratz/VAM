@@ -8196,6 +8196,18 @@ export interface ForecastSummary {
   weeklyBuckets: ForecastWeeklyBucket[];
 }
 
+/** Backend ForecastModelView.ModelView: the run with open receivables on their AI-predicted paid dates. */
+export interface ForecastModelView {
+  currency: string | null;
+  weeks: { weekStart: string; forecastClosing: number; modelClosing: number; lowClosing: number; highClosing: number }[];
+  largestGap: {
+    weekStart: string;
+    amount: number;
+    movers: { customerName: string; receivableNumber: string; amount: number; forecastDate: string; predictedDate: string }[];
+  } | null;
+  moved: number;
+}
+
 export interface ForecastLine {
   id: string;
   valueDate: string;
@@ -8243,4 +8255,7 @@ export const forecastApi = {
 
   getRun: (runId: string) =>
     apiClient.get<ApiResponse<ForecastRun>>(`/forecasts/${runId}`).then(r => r.data),
+
+  getModelView: (runId: string, params: { currency?: string; horizonDays?: number }) =>
+    apiClient.get<ApiResponse<ForecastModelView>>(`/forecasts/${runId}/model-view`, { params }).then(r => r.data),
 };

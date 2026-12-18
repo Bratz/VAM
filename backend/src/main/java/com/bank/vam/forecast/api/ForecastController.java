@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -68,6 +69,7 @@ public class ForecastController {
     private final ForecastLineRepository lineRepository;
     private final com.bank.vam.repository.VirtualAccountRepository virtualAccountRepository;
     private final com.bank.vam.config.MarketProfileProperties marketProfile;
+    private final com.bank.vam.ai.ml.PaidDatePredictor paidDates;
 
     /** Default 13-week horizon when the caller doesn't supply one. */
     private static final int DEFAULT_HORIZON_DAYS = 91;
@@ -107,6 +109,36 @@ public class ForecastController {
                 marketProfile.getDefaultCurrency(),
                 ccy -> virtualAccountRepository.sumShadowBankBalancesByCurrency(corporateId, ccy));
         return ResponseEntity.ok(ApiResponse.success(summary));
+    }
+
+    // ------------------------------------------------------------------------
+    // GET /{runId}/model-view — the forecast with receivables on their predicted dates
+    // ------------------------------------------------------------------------
+
+    @GetMapping("/{runId}/model-view")
+    @Transactional   // not read-only: the predictions are recorded (once a day each) for later labelling
+    @Operation(
+        summary = "Model view of a forecast run",
+        description = "The run's weekly closing balances with each open receivable moved to the date the AI predicts " +
+                      "it is paid, beside the forecast's own. Computed on request, never stored or added to totals."
+    )
+    public ResponseEntity<ApiResponse<com.bank.vam.ai.ml.ForecastModelView.ModelView>> getModelView(
+            @PathVariable UUID runId,
+            @RequestParam(required = false) String currency,
+            @RequestParam(required = false, defaultValue = "" + DEFAULT_HORIZON_DAYS) int horizonDays
+    ) {
+        ForecastRun run = runRepository.findById(runId).orElseThrow(() ->
+                new ResourceNotFoundException("No forecast run exists with id " + runId));
+        LocalDate from = LocalDate.now();
+        LocalDate to = from.plusDays(horizonDays);
+        // Same currency and opening balance as /latest, so the two lines start from the same point.
+        String ccy = ForecastSummaryAssembler.resolveCurrency(
+                lineRepository.aggregateWeeklyByCurrencyDirection(runId, from, to), currency, marketProfile.getDefaultCurrency());
+        BigDecimal opening = ccy == null ? null
+                : virtualAccountRepository.sumShadowBankBalancesByCurrency(run.getCorporateId(), ccy);
+        return ResponseEntity.ok(ApiResponse.success(com.bank.vam.ai.ml.ForecastModelView.build(
+                lineRepository.findByRunIdAndValueDateBetween(runId, from, to),
+                paidDates.predictOpen(run.getCorporateId()), ccy, opening, from, to)));
     }
 
     // ------------------------------------------------------------------------

@@ -118,7 +118,7 @@ Phase 3 done (17 Dec, uncommitted). Checks:
 
 Phase 4 done (17 Dec): `mvn test` 942/0, tsc + eslint clean, `npm run build` passes.
 
-### Phase 5: document extraction with Claude (D7, built 17 Dec, not committed)
+### Phase 5: document extraction with Claude (D7, done 17 Dec, commit 6c32201; live reading checked on vam-five)
 Upload a supplier invoice (PDF or image) on Create Payable; Claude reads it and the form is pre-filled. Nothing is saved
 until the user submits the form as today. Real Claude from the start, no placeholder.
 - [x] 5.1 Backend `POST /payables/extract` (multipart: file, corporateId). `InvoiceExtractionService` sends the file to
@@ -145,7 +145,7 @@ until the user submits the form as today. Real Claude from the start, no placeho
       the evidence as a tooltip; a summary line lists what wasn't found and the guardrail warning.
 - [x] 5.5 OCI: pass `ANTHROPIC_API_KEY` to the backend service in `deploy/oci/docker-compose.yml` (the VM's `.env`
       already feeds it to file-ingest and defect-fix).
-- [~] 5.6 Tests: service test with the Claude client mocked (mapping, the four checks, supplier and account matching,
+- [x] 5.6 Tests: service test with the Claude client mocked (mapping, the four checks, supplier and account matching,
       guardrail, no key); one live call locally with a sample invoice; UI check; full suite.
 
 **Phase 5 results (17 Dec).** `InvoiceExtractionServiceTest` 11/11 (incl. the built Claude request: document block,
@@ -157,8 +157,88 @@ and leaves Pay To empty (the primary account is not picked). Form fill keeps onl
 **Not done: a live Claude call** — no credentials on this machine (`ANTHROPIC_API_KEY` unset, `ant` not installed).
 Found on the way: `vam.ai` already existed (copilot), a second `ai:` key stopped the backend starting — merged.
 
+### Phase 6: Invoice AI, predicted paid date (proposal #2; built 17 Dec, not committed)
+For each open receivable, the date it will probably be paid and how likely it is to be late. Simulated logic
+(`simulated-0`), the same shape as the payment risk score: a `ModelVerdict` whose reasons are true facts.
+**What the data allows.** Local DB: 71 open receivables (53 OVERDUE), but 1 `receivable_payments` row and 2 PAID. A
+model built on "this payer's history" would say "no history" for nearly every invoice, and fall back to the due date
+plus noise — the arbitrary-labels trap in lessons.md. So the facts used are ones every receivable has:
+- days already past due (OVERDUE); the larger, the later the predicted date;
+- the customer's other invoices: share of them overdue now and average days overdue (by `customerPartyId`, else
+  `customerName`) — the payer's behaviour today, standing in for payment history;
+- partly paid (`paidAmount` > 0, PARTIAL): the rest usually follows, earlier;
+- size against this customer's usual invoice (median gross), as the payment risk score does for payables;
+- Request to Pay sent and rejected (`requestToPayStatus` REJECTED): later;
+- real history when it exists: average days late over this customer's `receivable_payments` (payment date − due date).
+Output: predicted paid date = max(due date, today) + the days the factors add; probability late = score in [0, 1];
+band HIGH = "likely late". Noise stays inside half a band step (lesson: same facts, same band). An early/late range
+(predicted ± days scaled by how uncertain the facts are) is kept for phase 7's band.
+- [x] 6.1 `ai/ml/PaidDatePredictor` (model `invoice-paid-date`): `predict(Receivable)` for one, `predictOpen(corporateId)`
+      for all open receivables of a corporate in one pass (customer aggregates computed once, no query per invoice).
+      Recorded in `model_prediction` (subject RECEIVABLE) at most once per receivable per day; features include the
+      predicted date and range. Outcome not filled yet: the paid date stays in the receivable tables, joinable later.
+- [x] 6.2 Endpoints on `PaidDateController`: `GET /receivables/paid-date?corporateId` (every open
+      receivable: id, predicted date, early/late range, probability late, band, reasons) and
+      `GET /receivables/paid-date/attention?entityId` (HIGH only, largest outstanding first, top 10).
+- [x] 6.3 Receivables list: a "Likely paid" column (AI mark in the header), the predicted date with a "Likely late" tag
+      on HIGH, reasons in the tooltip; sortable. Only open rows get a value.
+- [x] 6.4 Attention feed: `produceLikelyLate` in `cockpitApi.ts`, beside `producePaymentRisks`: "Likely late ·
+      <customer> · <number>", the reasons, "consider a reminder", action navigates to receivables. Severity medium.
+- Not done, and why: **"Collections run lists likely-late first"** from the proposal. (Correction: the plan said no
+  collections run screen exists; it does — Receivables > Collection runs, built from invoices picked in the same list
+  with "Plan collection". Sorting that list by "Likely paid" puts likely-late invoices first when picking, so no
+  separate change.)
+  **Seeding payment history** to make the model look better — not proposed: it would be invented data.
+- [x] 6.5 Tests: predictor unit test (each factor moves the date the right way; real history used when present; same
+  facts → same band over a few hundred keys; a PAID/CANCELLED receivable gets nothing); distribution check over the
+  local DB's 71 open receivables (bands not decided by noise); UI check of column and attention item.
+
+### Phase 7: forecast "Model view" (proposal #4; built 17 Dec, not committed)
+A second, dashed line on the Forecasting chart: what the closing balance would be if receivables arrive when phase 6
+predicts, not on their due dates. Never added to the forecast's totals.
+**Changed from the proposal, for the check-in:**
+- **Computed on read, not stored** as `ForecastSource.ML` lines. Stored lines would sit in the same run as the real
+  ones, and every reader that sums a run (the weekly totals query, variance back-test, Copilot and MCP forecast
+  tools) would have to remember to leave them out — the FX-exposure double count again. Computing it on request
+  leaves all of those untouched.
+- **No ±3–8% random drift** on the pattern lines. The Model view differs from the forecast only where there is a
+  reason: receivables moved to their predicted dates. That is what lets the screen say why ("AED 1.2M less in week
+  3, mostly late receivables from X"); drift would move the line for no reason anyone could name.
+- [x] 7.1 `GET /forecasts/{runId}/model-view?currency`: the run's weekly buckets with each `receivable:<id>` AGING line
+      moved from its forecast date to the predicted paid date (dropped if past the horizon); per week the model's net
+      and closing balance, a low/high closing balance from the early/late ranges, and the three receivables that move
+      the week most (customer, number, amount, days moved). Same currency rule and opening balance as `/latest`
+      (`ForecastSummaryAssembler`); everything else on the run as it is.
+- [x] 7.2 Forecasting page: dashed "Model view" line plus a light band (recharts `Line` + `Area` on the existing
+      `ComposedChart`), AI mark in the legend; under the chart one sentence for the week with the largest gap
+      ("Model view: AED 1.2M less by week of 12 Jan, mostly late receivables from X and Y"). Tiles and totals stay the
+      forecast's. Hidden when no receivable moves.
+- [x] 7.3 Tests: model-view unit test (only receivable lines move; a moved line lands in its predicted week; totals of
+      `/latest` unchanged; out-of-horizon dropped); full backend suite; frontend tsc/eslint/build; UI check locally,
+      then the same read-only check on vam-five after deploy.
+**Phases 6–7 results (17 Dec).** `PaidDatePredictorTest` 10/10, `ForecastModelViewTest` 4/4, full backend suite
+967/0; frontend tsc, eslint, build clean.
+- Changed while building: **over 90 days past due is HIGH on its own** (+30 more days). Without it a 165-day-overdue
+  invoice with no customer to compare got a mid-January date and no "Likely late" tag while 48-day ones had it. Local
+  DB: 42 of 66 open receivables are over 90 days overdue.
+  After it: HIGH 42 / MEDIUM 17 / LOW 7; each (factors, overdue tier) still maps to exactly one band.
+- Local data (TestMNC, before that change): 66 open receivables, 5 HIGH / 49 MEDIUM / 12 LOW; every combination of
+  factors maps to exactly one band (none decided by noise). Recorded once a day: 66 `model_prediction` rows, still 66
+  after repeated requests. Attention endpoint (all corporates) returns the HIGH ones.
+- Receivables (wide view): "Likely paid" column with AI mark, "Likely late" tag on the 5, sort latest-first puts them
+  on top. Dashboard: the 10 likely-late items are in the action queue (34 items) but, being medium, below the stuck /
+  stale / hedging items in the top 6 shown locally.
+- Model view needed a fresh forecast run locally (newest was 19 Sep, all lines in the past): ran one via
+  `POST /forecasts/run`. 39 receivables move; the forecast column equals `/latest` week for week, and `/latest` is
+  unchanged after a Model view request. Largest gap AED 7.9M less in the week of 21 Dec (seed invoices
+  SEED-FCAST-AED-AR-OPN-13..15, no customer name, so the sentence lists invoice numbers).
+- Chart: with the Model view on, every week of the horizon is drawn (it has them all), not only weeks with forecast
+  lines, so the dashed line can show late money arriving (Feb). The forecast's tiles and totals unchanged.
+- Note: vam-five's ForecastScheduler looked stopped earlier today (not investigated). The Model view reads the latest
+  run, so a stale run gives a stale Model view; "Run forecast" on the page makes a fresh one.
+
 ### Later (decided, not scheduled)
-- Invoice AI: predicted paid date. Forecast "Model view" benchmark, excluded from totals. Reconciliation match scorer.
+- Reconciliation match scorer (proposal #5): wait for a body of manual matches to score against.
 
 ## Planned: In-House Bank and Intercompany pages (spec: docs/specs/ihb-intercompany-pages.md, decisions D1–D10)
 Phases in order, reported after each; commit and push only when the user says so. Builds on the review fixes 1–4

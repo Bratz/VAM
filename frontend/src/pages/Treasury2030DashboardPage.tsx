@@ -981,7 +981,7 @@ const Treasury2030DashboardPage: React.FC<Treasury2030DashboardPageProps> = ({ o
                         <span className="ml-auto caption">{it.timePressure?.displayText}</span>
                       </div>
                       <p className="text-caption font-medium text-primary-900 dark:text-neutral-50 mt-1.5 leading-snug">
-                        {it.category === 'payment_risk' && <AiMark iconOnly className="mr-1 align-middle" />}{it.headline}
+                        {(it.category === 'payment_risk' || it.category === 'likely_late') && <AiMark iconOnly className="mr-1 align-middle" />}{it.headline}
                       </p>
                       <p className="caption mt-0.5">{it.detail}</p>
                       {go && (
