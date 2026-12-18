@@ -39,6 +39,7 @@ export const ScenarioColumn: React.FC<ScenarioColumnProps> = ({
     [scenario.proposedShadows],
   );
   const rules = scenario.proposedRules ?? [];
+  const poolCount = scenario.proposedPools?.length ?? 0;
   const bankCount = useMemo(
     () => groupShadowsByBank(shadows).length,
     [shadows],
@@ -81,6 +82,7 @@ export const ScenarioColumn: React.FC<ScenarioColumnProps> = ({
         {bankCount} bank{bankCount === 1 ? '' : 's'} · {shadows.length} planned account
         {shadows.length === 1 ? '' : 's'} · {rules.length} rule
         {rules.length === 1 ? '' : 's'}
+        {poolCount > 0 && ` · ${poolCount} pool${poolCount === 1 ? '' : 's'}`}
       </p>
 
       {score ? (

@@ -776,6 +776,7 @@ const SimulatorPage: React.FC = () => {
         return computeScore({
           proposedShadows: s.proposedShadows,
           proposedRules: s.proposedRules,
+          proposedPools: s.proposedPools,
           accountsById,
           chargeConfigs,
           sourceQualityByPhys,
