@@ -220,5 +220,30 @@ check('fees: a percentage charge is on what moves, not on the target', () => {
   assert.equal(Math.round(line.proposed.AED), 39_000);
 });
 
+// ---------------------------------------------------------------------------
+// Diff vs live (utils/simulator/diffEngine.ts)
+//
+// The snapshot is the corporate's whole live estate and activation is
+// ADD-only, so what a scenario leaves out stays live. The diff used to list all
+// of it as RETIRE.
+// ---------------------------------------------------------------------------
+const { computeDiff } = await load('src/utils/simulator/diffEngine.ts', 'diffEngine.mjs');
+
+check('diff: live things a scenario leaves out are never RETIRE', () => {
+  const liveRule = (id, src, tgt) => ({ id, ruleName: id, sourcePhysicalAccountIds: [src], targetPhysicalAccountId: tgt });
+  const snapshot = {
+    takenAt: 't',
+    shadows: [{ id: 'va-a', physicalAccountId: 'pa-a', vaName: 'a' }, { id: 'va-z', physicalAccountId: 'pa-z', vaName: 'z' }],
+    rules: [liveRule('overlaps', 'pa-a', 'pa-y'), liveRule('elsewhere', 'pa-x', 'pa-z')],
+    pools: [{ id: 'np', poolName: 'far pool', memberPhysicalAccountIds: ['pa-x', 'pa-z'] }],
+  };
+  const d = computeDiff('s', snapshot, { shadows: [sh('a'), sh('b', 'CHILD')], rules: [rule('r1', ['b'], 'a')] });
+  assert.equal(d.counts.retire, 0);
+  assert.deepEqual(d.entries.map((e) => `${e.op} ${e.entity} ${e.label}`), [
+    'UNCHANGED SHADOW a', 'ADD SHADOW b', 'ADD RULE r1', 'UNCHANGED RULE overlaps',
+  ]);
+  assert.deepEqual(d.entries[3].caveats, ['Stays live alongside this scenario']);
+});
+
 console.log(`
 ${checks} checks passed`);

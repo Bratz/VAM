@@ -10,6 +10,14 @@
 //     account ids AND equal target physical account id
 //   • a live Pool matches a proposed Pool ⇔ equal SET of member physical
 //     account ids (R3 — same "match by what it does" heuristic)
+//
+// The snapshot is the corporate's WHOLE live estate; a scenario plans a few
+// accounts, and activation is ADD-only (SimulatorActivationService), so a
+// live thing the scenario leaves out stays live. It is never a RETIRE:
+//   • it touches none of the scenario's accounts → out of scope, not listed;
+//   • it touches one (an unmatched live rule/pool) → UNCHANGED + a caveat,
+//     because it keeps running alongside what the scenario adds.
+// ponytail: RETIRE stays in DiffOp for when activation can retire live rules.
 // ============================================================================
 
 import type {
@@ -121,16 +129,11 @@ export function computeDiff(
       caveats: caveats.length ? caveats : undefined,
     });
   }
-  for (const ls of snap.shadows) {
-    if (!proposedShadowByPhys.has(ls.physicalAccountId)) {
-      entries.push({
-        op: 'RETIRE',
-        entity: 'SHADOW',
-        label: ls.vaName,
-        liveRef: { id: ls.id, type: 'SHADOW' },
-      });
-    }
-  }
+  // A live shadow on a scenario account always matched above; the rest are
+  // out of scope.
+  const inScope = (physIds: string[]) =>
+    physIds.some((id) => proposedShadowByPhys.has(id));
+  const STAYS_LIVE = ['Stays live alongside this scenario'];
 
   // ---- Rules: match by source-physical SET + target physical --------------
   const liveRuleByKey = new Map(
@@ -178,12 +181,16 @@ export function computeDiff(
   }
   for (const lr of snap.rules) {
     const key = ruleKey(lr.sourcePhysicalAccountIds, lr.targetPhysicalAccountId);
-    if (!seenLiveRuleKeys.has(key)) {
+    if (
+      !seenLiveRuleKeys.has(key) &&
+      inScope([...lr.sourcePhysicalAccountIds, lr.targetPhysicalAccountId])
+    ) {
       entries.push({
-        op: 'RETIRE',
+        op: 'UNCHANGED',
         entity: 'RULE',
         label: lr.ruleName,
         liveRef: { id: lr.id, type: 'RULE' },
+        caveats: STAYS_LIVE,
       });
     }
   }
@@ -227,12 +234,16 @@ export function computeDiff(
     });
   }
   for (const lp of livePools) {
-    if (!seenLivePoolKeys.has(poolKey(lp.memberPhysicalAccountIds))) {
+    if (
+      !seenLivePoolKeys.has(poolKey(lp.memberPhysicalAccountIds)) &&
+      inScope(lp.memberPhysicalAccountIds)
+    ) {
       entries.push({
-        op: 'RETIRE',
+        op: 'UNCHANGED',
         entity: 'POOL',
         label: lp.poolName || lp.poolReference || lp.id,
         liveRef: { id: lp.id, type: 'POOL' },
+        caveats: STAYS_LIVE,
       });
     }
   }
